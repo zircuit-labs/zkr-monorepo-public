@@ -1,0 +1,213 @@
+package genesis
+
+import (
+	"errors"
+	"math/big"
+	"time"
+
+	l1common "github.com/ethereum/go-ethereum/common"
+	l1core "github.com/ethereum/go-ethereum/core"
+	l1types "github.com/ethereum/go-ethereum/core/types"
+	l1params "github.com/ethereum/go-ethereum/params"
+	"github.com/zircuit-labs/l2-geth/common"
+	"github.com/zircuit-labs/l2-geth/common/hexutil"
+	"github.com/zircuit-labs/l2-geth/consensus/misc/eip1559"
+	"github.com/zircuit-labs/l2-geth/core"
+	"github.com/zircuit-labs/l2-geth/core/types"
+
+	"github.com/zircuit-labs/l2-geth/params"
+	"github.com/zircuit-labs/zkr-monorepo/op-bindings/predeploys"
+)
+
+// defaultGasLimit represents the default gas limit for a genesis block.
+const defaultGasLimit = 30_000_000
+
+// HoloceneExtraData represents the default extra data for Holocene-genesis chains.
+var HoloceneExtraData = eip1559.EncodeHoloceneExtraData(250, 6)
+
+// NewL2Genesis will create a new L2 genesis
+func NewL2Genesis(config *DeployConfig, l1StartHeader *l1types.Header) (*core.Genesis, error) {
+	if config.L2ChainID == 0 {
+		return nil, errors.New("must define L2 ChainID")
+	}
+
+	eip1559Denom := config.EIP1559Denominator
+	if eip1559Denom == 0 {
+		eip1559Denom = 50
+	}
+	eip1559DenomCanyon := config.EIP1559DenominatorCanyon
+	if eip1559DenomCanyon == 0 {
+		eip1559DenomCanyon = 250
+	}
+	eip1559Elasticity := config.EIP1559Elasticity
+	if eip1559Elasticity == 0 {
+		eip1559Elasticity = 10
+	}
+
+	l1StartTime := l1StartHeader.Time
+
+	optimismChainConfig := params.ChainConfig{
+		ChainID:                       new(big.Int).SetUint64(config.L2ChainID),
+		HomesteadBlock:                big.NewInt(0),
+		DAOForkBlock:                  nil,
+		DAOForkSupport:                false,
+		EIP150Block:                   big.NewInt(0),
+		EIP155Block:                   big.NewInt(0),
+		EIP158Block:                   big.NewInt(0),
+		ByzantiumBlock:                big.NewInt(0),
+		ConstantinopleBlock:           big.NewInt(0),
+		PetersburgBlock:               big.NewInt(0),
+		IstanbulBlock:                 big.NewInt(0),
+		MuirGlacierBlock:              big.NewInt(0),
+		BerlinBlock:                   big.NewInt(0),
+		LondonBlock:                   big.NewInt(0),
+		ArrowGlacierBlock:             big.NewInt(0),
+		GrayGlacierBlock:              big.NewInt(0),
+		MergeNetsplitBlock:            big.NewInt(0),
+		TerminalTotalDifficulty:       big.NewInt(0),
+		TerminalTotalDifficultyPassed: true,
+		BedrockBlock:                  new(big.Int).SetUint64(uint64(config.L2GenesisBlockNumber)),
+		RegolithTime:                  config.RegolithTime(l1StartTime),
+		CanyonTime:                    config.CanyonTime(l1StartTime),
+		ShanghaiTime:                  config.CanyonTime(l1StartTime),
+		CancunTime:                    config.L2CancunTime(l1StartTime),
+		PragueTime:                    config.L2PragueTime(l1StartTime),
+		EcotoneTime:                   config.EcotoneTime(l1StartTime),
+		HoloceneTime:                  config.HoloceneTime(l1StartTime),
+		MonoFeeBlock:                  config.PrevRandaoDisablingBlock(config.L2BlockTime),
+		AlfieTime:                     config.AlfieTime(l1StartTime),
+		IsthmusTime:                   config.IsthmusTime(l1StartTime),
+		FjordTime:                     config.FjordTime(l1StartTime),
+		GraniteTime:                   config.GraniteTime(l1StartTime),
+		TenrecTime:                    config.TenrecTime(l1StartTime),
+		JavelinaTime:                  config.JavelinaTime(l1StartTime),
+		OsakaTime:                     config.OsakaTime(l1StartTime),
+		Optimism: &params.OptimismConfig{
+			EIP1559Denominator:       eip1559Denom,
+			EIP1559Elasticity:        eip1559Elasticity,
+			EIP1559DenominatorCanyon: eip1559DenomCanyon,
+		},
+		Scroll: params.ScrollConfig{
+			MaxTxPerBlock:             config.MaxTxPerBlock,
+			MaxTxPayloadBytesPerBlock: config.MaxTxPayloadBytesPerBlock,
+		},
+	}
+
+	gasLimit := config.L2GenesisBlockGasLimit
+	if gasLimit == 0 {
+		gasLimit = defaultGasLimit
+	}
+	baseFee := config.L2GenesisBlockBaseFeePerGas
+	if baseFee == nil {
+		baseFee = newHexBig(params.InitialBaseFee)
+	}
+	difficulty := config.L2GenesisBlockDifficulty
+	if difficulty == nil {
+		difficulty = newHexBig(0)
+	}
+
+	genesis := &core.Genesis{
+		Config:     &optimismChainConfig,
+		Nonce:      uint64(config.L2GenesisBlockNonce),
+		Timestamp:  l1StartTime,
+		GasLimit:   uint64(gasLimit),
+		Difficulty: difficulty.ToInt(),
+		Mixhash:    config.L2GenesisBlockMixHash,
+		Coinbase:   predeploys.SequencerFeeVaultAddr,
+		Number:     uint64(config.L2GenesisBlockNumber),
+		GasUsed:    uint64(config.L2GenesisBlockGasUsed),
+		ParentHash: config.L2GenesisBlockParentHash,
+		BaseFee:    baseFee.ToInt(),
+		Alloc:      map[common.Address]types.Account{},
+	}
+
+	if optimismChainConfig.IsCancun(new(big.Int).SetUint64(uint64(config.L2GenesisBlockNumber)), genesis.Timestamp) {
+		genesis.BlobGasUsed = u64ptr(0)
+		genesis.ExcessBlobGas = u64ptr(0)
+	}
+	if optimismChainConfig.IsHolocene(genesis.Timestamp) {
+		genesis.ExtraData = HoloceneExtraData
+	}
+
+	return genesis, nil
+}
+
+// NewL1Genesis will create a new L1 genesis config
+func NewL1Genesis(config *DeployConfig) (*l1core.Genesis, error) {
+	if config.L1ChainID == 0 {
+		return nil, errors.New("must define L1 ChainID")
+	}
+
+	chainConfig := l1params.ChainConfig{
+		ChainID:             uint642Big(config.L1ChainID),
+		HomesteadBlock:      big.NewInt(0),
+		DAOForkBlock:        nil,
+		DAOForkSupport:      false,
+		EIP150Block:         big.NewInt(0),
+		EIP155Block:         big.NewInt(0),
+		EIP158Block:         big.NewInt(0),
+		ByzantiumBlock:      big.NewInt(0),
+		ConstantinopleBlock: big.NewInt(0),
+		PetersburgBlock:     big.NewInt(0),
+		IstanbulBlock:       big.NewInt(0),
+		MuirGlacierBlock:    big.NewInt(0),
+		BerlinBlock:         big.NewInt(0),
+		LondonBlock:         big.NewInt(0),
+		ArrowGlacierBlock:   big.NewInt(0),
+		GrayGlacierBlock:    big.NewInt(0),
+		ShanghaiTime:        u64ptr(0),
+		CancunTime:          u64ptr(0),
+		PragueTime:          nil,
+		BlobScheduleConfig:  l1params.DefaultBlobSchedule,
+		// To enable post-Merge consensus at genesis
+		MergeNetsplitBlock:      big.NewInt(0),
+		TerminalTotalDifficulty: big.NewInt(0),
+	}
+
+	gasLimit := config.L1GenesisBlockGasLimit
+	if gasLimit == 0 {
+		gasLimit = defaultGasLimit
+	}
+	baseFee := config.L1GenesisBlockBaseFeePerGas
+	if baseFee == nil {
+		baseFee = newHexBig(params.InitialBaseFee)
+	}
+	difficulty := config.L1GenesisBlockDifficulty
+	if difficulty == nil {
+		difficulty = newHexBig(0) // default to Merge-compatible difficulty value
+	}
+	timestamp := config.L1GenesisBlockTimestamp
+	if timestamp == 0 {
+		timestamp = hexutil.Uint64(time.Now().Unix())
+	}
+	if config.L1CancunTimeOffset != nil {
+		cancunTime := uint64(timestamp) + uint64(*config.L1CancunTimeOffset)
+		chainConfig.CancunTime = &cancunTime
+	}
+	if config.L1PragueTimeOffset != nil {
+		pragueTime := uint64(timestamp) + uint64(*config.L1PragueTimeOffset)
+		chainConfig.PragueTime = &pragueTime
+	}
+
+	return &l1core.Genesis{
+		Config:        &chainConfig,
+		Nonce:         uint64(config.L1GenesisBlockNonce),
+		Timestamp:     uint64(timestamp),
+		ExtraData:     make([]byte, 0),
+		GasLimit:      uint64(gasLimit),
+		Difficulty:    difficulty.ToInt(),
+		Mixhash:       l1common.Hash(config.L1GenesisBlockMixHash),
+		Coinbase:      l1common.Address(config.L1GenesisBlockCoinbase),
+		Number:        uint64(config.L1GenesisBlockNumber),
+		GasUsed:       uint64(config.L1GenesisBlockGasUsed),
+		ParentHash:    l1common.Hash(config.L1GenesisBlockParentHash),
+		BaseFee:       baseFee.ToInt(),
+		Alloc:         map[l1common.Address]l1types.Account{},
+		ExcessBlobGas: u64ptr(0),
+		BlobGasUsed:   u64ptr(0),
+	}, nil
+}
+
+func u64ptr(n uint64) *uint64 {
+	return &n
+}
