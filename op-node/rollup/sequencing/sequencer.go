@@ -296,6 +296,7 @@ func (d *Sequencer) onBuildStarted(x engine.BuildStartedEvent) {
 		"payloadID", x.Info.ID, "parent", x.Parent, "parent_time", x.Parent.Time)
 	d.latest.Info = x.Info
 	d.latest.Started = x.BuildStarted
+	d.latest.Attributes = x.Attributes
 
 	d.nextActionOK = d.active.Load()
 

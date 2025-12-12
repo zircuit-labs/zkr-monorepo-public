@@ -83,6 +83,7 @@ func (eq *EngDeriver) onBuildStart(ev BuildStartEvent) {
 
 	eq.emitter.Emit(ctx, BuildStartedEvent{
 		Info:         eth.PayloadInfo{ID: id, Timestamp: uint64(ev.Attributes.Attributes.Timestamp)},
+		Attributes:   ev.Attributes,
 		BuildStarted: buildStartTime,
 		Concluding:   ev.Attributes.Concluding,
 		DerivedFrom:  ev.Attributes.DerivedFrom,

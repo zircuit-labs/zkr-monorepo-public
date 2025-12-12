@@ -4,11 +4,14 @@ import (
 	"context"
 	"time"
 
+	"github.com/zircuit-labs/zkr-monorepo/op-node/rollup/derive"
 	"github.com/zircuit-labs/zkr-monorepo/op-service/eth"
 )
 
 type BuildStartedEvent struct {
 	Info eth.PayloadInfo
+
+	Attributes *derive.AttributesWithParent
 
 	BuildStarted time.Time
 
