@@ -46,6 +46,7 @@ type Driver struct {
 	// May not be modified after starting the Driver.
 	driverConfig *Config
 
+	syncConfig *sync.Config
 	// Interface to signal the L2 block range to sync.
 	altSync AltSync
 
@@ -59,6 +60,8 @@ type Driver struct {
 
 	driverCtx    context.Context
 	driverCancel context.CancelFunc
+
+	upstreamFollowSource UpstreamFollowSource
 }
 
 // Start starts up the state loop.
@@ -140,7 +143,37 @@ func (s *Driver) eventLoop() {
 	syncCheckInterval := time.Duration(s.Config.BlockTime) * time.Second * 2
 	altSyncTicker := time.NewTicker(syncCheckInterval)
 	defer altSyncTicker.Stop()
+
 	lastUnsafeL2 := s.Engine.UnsafeL2Head()
+
+	followSource := s.SyncDeriver.SyncCfg.FollowSourceEnabled()
+
+	resetAltSync := func(newHead eth.L2BlockRef, derivationReady bool) {
+		s.log.Debug(
+			"altSyncTicker reset",
+			"head", newHead,
+			"lastUnsafeL2", lastUnsafeL2,
+			"derivationReady", derivationReady,
+			"followSource", followSource,
+		)
+		lastUnsafeL2 = newHead
+		altSyncTicker.Reset(syncCheckInterval)
+	}
+
+	// upstreamSyncTickerC drives the upstreamSyncTicker, which periodically reconciles
+	// the state against upstream sources when derivation is disabled (upstreamFollowSource).
+	//
+	// In this mode, the node does not derive from L1; instead, it uses L1 as a mandatory
+	// upstream anchor for its unsafe head, and imports safe/finalized state
+	// from an external source. Since the normal derivation pipeline is inactive, reorg
+	// detection must be performed here instead.
+	var upstreamSyncTickerC <-chan time.Time
+	if followSource {
+		upstreamSyncTickerCheckInterval := time.Duration(s.SyncDeriver.Config.BlockTime) * time.Second * 2
+		upstreamSyncTicker := time.NewTicker(upstreamSyncTickerCheckInterval)
+		upstreamSyncTickerC = upstreamSyncTicker.C
+		defer upstreamSyncTicker.Stop()
+	}
 
 	for {
 		if s.driverCtx.Err() != nil { // don't try to schedule/handle more work when we are closing.
@@ -149,11 +182,15 @@ func (s *Driver) eventLoop() {
 
 		planSequencerAction()
 
-		// If the engine is not ready, or if the L2 head is actively changing, then reset the alt-sync:
-		// there is no need to request L2 blocks when we are syncing already.
-		if head := s.Engine.UnsafeL2Head(); head != lastUnsafeL2 || !s.Derivation.DerivationReady() {
-			lastUnsafeL2 = head
-			altSyncTicker.Reset(syncCheckInterval)
+		head := s.SyncDeriver.Engine.UnsafeL2Head()
+		derivationReady := s.SyncDeriver.Derivation.DerivationReady()
+
+		if lastUnsafeL2 != head {
+			// Unsafe head changed: reset alt-sync to avoid redundant L2 requests while syncing.
+			resetAltSync(head, derivationReady)
+		} else if !followSource && !derivationReady {
+			// Derivation enabled but not yet ready: reset alt-sync while it catches up.
+			resetAltSync(head, derivationReady)
 		}
 
 		select {
@@ -167,6 +204,8 @@ func (s *Driver) eventLoop() {
 			if err != nil {
 				s.log.Warn("failed to check for unsafe L2 blocks to sync", "err", err)
 			}
+		case <-upstreamSyncTickerC:
+			s.followUpstream()
 		case <-s.sched.NextDelayedStep():
 			s.emitter.Emit(s.driverCtx, StepAttemptEvent{})
 		case <-s.sched.NextStep():
@@ -376,6 +415,13 @@ func (s *SyncDeriver) SyncStep() {
 		return
 	}
 
+	if s.SyncCfg.FollowSourceEnabled() {
+		if s.SyncCfg.NeedInitialResetEngine {
+			// May need a single reset to trigger sequencer block building
+			s.Engine.TryInitialResetEngineForSequencer(s.Ctx)
+		}
+		return
+	}
 	// Any now processed forkchoice updates will trigger CL-sync payload processing, if any payload is queued up.
 
 	// Since we don't force attributes to be processed at this point,
@@ -474,4 +520,86 @@ func (s *Driver) checkForGapInUnsafeQueue(ctx context.Context) error {
 		return s.altSync.RequestL2Range(ctx, start, end)
 	}
 	return nil
+}
+
+// followUpstream reconciles the local engine state with upstream sources when
+// derivation is disabled (FollowSource).
+//
+// In this mode, the driver does not derive L2 from L1. Instead, it:
+// Uses the followTracker to fetch external safe / finalized / CurrentL1,
+// validates that the external state is sane (e.g. finalized is not ahead
+// of safe), and then updates the engine via FollowSource.
+//
+// This function is intended to be called periodically by a ticker and is a
+// no-op while derivation is enabled or the EL is still performing its initial
+// sync.
+func (s *Driver) followUpstream() {
+	if !s.syncConfig.FollowSourceEnabled() {
+		return
+	}
+	if s.SyncDeriver.Engine.IsEngineSyncing() {
+		// Do not interfere with initial EL Sync and wait until it is done
+		return
+	}
+	status, err := s.upstreamFollowSource.GetFollowStatus(s.driverCtx)
+	if err != nil {
+		s.log.Warn("Follow Upstream: Failed to fetch status", "err", err)
+		return
+	}
+	s.log.Info("Follow Upstream", "eSafe", status.SafeL2, "eFinalized", status.FinalizedL2, "eCurrentL1", status.CurrentL1)
+	if status.FinalizedL2.Number > status.SafeL2.Number {
+		s.log.Warn("Follow Upstream: Invalid external state, finalized is ahead of safe", "safe", status.SafeL2.Number, "finalized", status.FinalizedL2.Number)
+		return
+	}
+
+	eSafeL1Origin, err := s.upstreamFollowSource.L1BlockRefByNumber(s.driverCtx, status.SafeL2.L1Origin.Number)
+	if err != nil {
+		s.log.Warn("Follow Upstream: Failed to look up L1 origin of external safe head", "err", err)
+		return
+	}
+	if eSafeL1Origin.Hash != status.SafeL2.L1Origin.Hash {
+		s.log.Warn(
+			"Follow Upstream: Invalid external safe: L1 origin of external safe head mismatch",
+			"actual", eSafeL1Origin,
+			"expected", status.SafeL2.L1Origin,
+		)
+		return
+	}
+
+	eFinalizedL1Origin, err := s.upstreamFollowSource.L1BlockRefByNumber(s.driverCtx, status.FinalizedL2.L1Origin.Number)
+	if err != nil {
+		s.log.Warn("Follow Upstream: Failed to look up L1 origin of external finalized head", "err", err)
+		return
+	}
+	if eFinalizedL1Origin.Hash != status.FinalizedL2.L1Origin.Hash {
+		s.log.Warn(
+			"Follow Upstream: Invalid external finalized: L1 origin of external finalized head mismatch",
+			"actual", eFinalizedL1Origin,
+			"expected", status.FinalizedL2.L1Origin,
+		)
+		return
+	}
+
+	if (status.CurrentL1 == eth.L1BlockRef{}) {
+		s.log.Debug("Follow Upstream: CurrentL1 not available")
+	} else {
+		eCurrentL1, err := s.upstreamFollowSource.L1BlockRefByNumber(s.driverCtx, status.CurrentL1.Number)
+		if err != nil {
+			s.log.Warn("Follow Upstream: Failed to look up external currentL1", "err", err)
+			return
+		}
+		if eCurrentL1.Hash != status.CurrentL1.Hash {
+			s.log.Warn(
+				"Follow Upstream: Invalid external CurrentL1: L1 head mismatch",
+				"actual", eCurrentL1,
+				"expected", status.CurrentL1,
+			)
+			return
+		}
+
+		s.log.Debug("Follow Upstream: Inject L1 Info", "currentL1", status.CurrentL1)
+		s.emitter.Emit(s.driverCtx, derive.DeriverL1StatusEvent{Origin: status.CurrentL1})
+	}
+	// Only reach this point if all L1 checks passed
+	s.SyncDeriver.Engine.FollowSource(status.SafeL2, status.FinalizedL2)
 }

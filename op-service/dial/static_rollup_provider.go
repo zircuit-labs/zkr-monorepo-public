@@ -22,8 +22,8 @@ type StaticL2RollupProvider struct {
 	rollupClient *sources.RollupClient
 }
 
-func NewStaticL2RollupProvider(ctx context.Context, log log.Logger, rollupClientUrl string) (*StaticL2RollupProvider, error) {
-	rollupClient, err := DialRollupClientWithTimeout(ctx, DefaultDialTimeout, log, rollupClientUrl)
+func NewStaticL2RollupProvider(ctx context.Context, log log.Logger, rollupClientUrl string, opts ...DialOption) (*StaticL2RollupProvider, error) {
+	rollupClient, err := DialRollupClientWithTimeout(ctx, DefaultDialTimeout, log, rollupClientUrl, opts...)
 	if err != nil {
 		return nil, err
 	}

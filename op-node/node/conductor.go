@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/zircuit-labs/l2-geth/log"
+	"github.com/zircuit-labs/zkr-go-common/version"
 
 	conductorRpc "github.com/zircuit-labs/zkr-monorepo/op-conductor/rpc"
 	"github.com/zircuit-labs/zkr-monorepo/op-node/metrics"
@@ -55,7 +56,7 @@ func (c *ConductorClient) initialize(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("no conductor RPC endpoint available: %w", err)
 	}
-	conductorRpcClient, err := dial.DialRPCClientWithTimeout(context.Background(), time.Minute*1, c.log, endpoint)
+	conductorRpcClient, err := dial.DialRPCClientWithTimeout(context.Background(), time.Minute*1, c.log, endpoint, dial.WithUserAgent("op-node/"+version.Info.VersionCommit()))
 	if err != nil {
 		return fmt.Errorf("failed to dial conductor RPC: %w", err)
 	}

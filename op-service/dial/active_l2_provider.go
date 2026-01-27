@@ -32,16 +32,17 @@ func NewActiveL2EndpointProvider(ctx context.Context,
 	checkDuration time.Duration,
 	networkTimeout time.Duration,
 	logger log.Logger,
+	opts ...DialOption,
 ) (*ActiveL2EndpointProvider, error) {
 	ethDialer := func(ctx context.Context, timeout time.Duration,
 		log log.Logger, url string,
 	) (EthClientInterface, error) {
-		return DialEthClientWithTimeout(ctx, timeout, log, url)
+		return DialEthClientWithTimeout(ctx, timeout, log, url, opts...)
 	}
 	rollupDialer := func(ctx context.Context, timeout time.Duration,
 		log log.Logger, url string,
 	) (RollupClientInterface, error) {
-		return DialRollupClientWithTimeout(ctx, timeout, log, url)
+		return DialRollupClientWithTimeout(ctx, timeout, log, url, opts...)
 	}
 	return newActiveL2EndpointProvider(ctx, ethUrls, rollupUrls, checkDuration, networkTimeout, logger, ethDialer, rollupDialer)
 }

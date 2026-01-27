@@ -179,8 +179,8 @@ contract L2OutputOracle is Initializable, Ownable2StepUpgradeable, ISemver {
     error BlockNotProposed();
 
     /// @notice Semantic version.
-    /// @custom:semver 3.1.0
-    string public constant version = "3.1.0";
+    /// @custom:semver 3.1.1
+    string public constant version = "3.1.1";
 
     /// @notice The version of the initializer on the contract. Used for managing upgrades.
     uint8 public constant initializerVersion = 2;
@@ -307,8 +307,11 @@ contract L2OutputOracle is Initializable, Ownable2StepUpgradeable, ISemver {
     /// @param _outputProposal The L2 output proposal.
     /// @param _outputProposalExtension The L2 output proposal extension.
     function _insertL2Output(Types.OutputProposal memory _outputProposal, Types.OutputProposalExtension memory _outputProposalExtension) internal {
+        uint256 nextOutputIdx = l2Outputs.length;
         l2Outputs.push(_outputProposal);
-        l2OutputsExtension[l2Outputs.length - 1] = _outputProposalExtension;
+        l2OutputsExtension[nextOutputIdx] = _outputProposalExtension;
+
+        emit OutputProposed(_outputProposal.outputRoot, nextOutputIdx, _outputProposal.l2BlockNumber, block.timestamp);
     }
 
     /// @notice Deletes all output proposals after and including the proposal that corresponds to
@@ -375,14 +378,12 @@ contract L2OutputOracle is Initializable, Ownable2StepUpgradeable, ISemver {
             revert BootstrapAlreadyPerformed();
         }
 
-        emit OutputProposed(_outputRoot, l2OutputsLength, _l2BlockNumber, block.timestamp);
-
         _insertL2Output(
             Types.OutputProposal({
                 outputRoot: _outputRoot,
                 timestamp: uint128(block.timestamp),
                 l2BlockNumber: uint128(_l2BlockNumber)
-            }), 
+            }),
             Types.OutputProposalExtension({
                 senderNonce: _senderNonce,
                 senderAddress: _senderAddress
@@ -426,8 +427,9 @@ contract L2OutputOracle is Initializable, Ownable2StepUpgradeable, ISemver {
         uint256 nextOutputIdx = nextOutputIndex();
         require(nextOutputIdx > 0, "L2OutputOracle: not bootstrapped");
 
+        uint256 outputIdx = l2Outputs.length - 1;
         require(
-            block.timestamp - l2Outputs[l2Outputs.length - 1].timestamp < timeLimitOutputRootSubmissionSeconds,
+            block.timestamp - l2Outputs[outputIdx].timestamp < timeLimitOutputRootSubmissionSeconds,
             "L2OutputOracle: Over time limit for L2 output proposal"
         );
 
@@ -438,14 +440,14 @@ contract L2OutputOracle is Initializable, Ownable2StepUpgradeable, ISemver {
                 revert L1BlockHashNotCheckpointed();
             }
         }
-
+        Types.OutputProposalExtension memory outputExt = l2OutputsExtension[outputIdx];
         Types.AggregationOutputs memory publicValues = Types.AggregationOutputs({
             l1Head: l1BlockHash,
-            preNonce: l2OutputsExtension[latestOutputIndex()].senderNonce,
-            preSenderAddress: l2OutputsExtension[latestOutputIndex()].senderAddress,
+            preNonce: outputExt.senderNonce,
+            preSenderAddress: outputExt.senderAddress,
             claimNonce: _claimNonce,
             claimSenderAddress: _claimSenderAddress,
-            l2PreRoot: l2Outputs[latestOutputIndex()].outputRoot,
+            l2PreRoot: l2Outputs[outputIdx].outputRoot,
             claimRoot: _outputRoot,
             claimBlockNum: _l2BlockNumber,
             rollupConfigHash: rollupConfigHash,
@@ -455,14 +457,12 @@ contract L2OutputOracle is Initializable, Ownable2StepUpgradeable, ISemver {
 
         ISP1Verifier(verifierV3).verifyProof(aggregationVkey, abi.encode(publicValues), _proof);
 
-        emit OutputProposed(_outputRoot, nextOutputIdx, _l2BlockNumber, block.timestamp);
-
         _insertL2Output(
             Types.OutputProposal({
                 outputRoot: _outputRoot,
                 timestamp: uint128(block.timestamp),
                 l2BlockNumber: uint128(_l2BlockNumber)
-            }), 
+            }),
             Types.OutputProposalExtension({
                 senderNonce: _claimNonce,
                 senderAddress: _claimSenderAddress

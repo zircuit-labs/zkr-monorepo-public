@@ -25,7 +25,7 @@ import (
 	"github.com/zircuit-labs/zkr-monorepo/op-node/rollup/finality"
 	"github.com/zircuit-labs/zkr-monorepo/op-node/rollup/status"
 	"github.com/zircuit-labs/zkr-monorepo/op-node/rollup/sync"
-	"github.com/zircuit-labs/zkr-monorepo/op-node/version"
+	"github.com/zircuit-labs/zkr-go-common/version"
 	"github.com/zircuit-labs/zkr-monorepo/op-service/client"
 	"github.com/zircuit-labs/zkr-monorepo/op-service/eth"
 	"github.com/zircuit-labs/zkr-monorepo/op-service/event"
@@ -68,6 +68,8 @@ type OpNode struct {
 	p2pMu     gosync.Mutex          // protects p2pNode
 	p2pSigner p2p.Signer            // p2p gossip application messages will be signed with this signer
 	runCfg    *RuntimeConfig        // runtime configurables
+
+	l2FollowSource *sources.FollowClient // (Optional) L2 Follow source when derivation disabled
 
 	safeDB closableSafeDB
 
@@ -127,6 +129,19 @@ func New(ctx context.Context, cfg *Config, log log.Logger, appVersion string, m 
 
 func (n *OpNode) init(ctx context.Context, cfg *Config) error {
 	n.log.Info("Initializing rollup node", "version", n.appVersion)
+
+	var err error
+	
+	safe := "enabled"
+	if cfg.Sync.FollowSourceEnabled() {
+		safe = cfg.Sync.L2FollowSourceEndpoint
+		n.l2FollowSource, err = initFollowSource(ctx, cfg, n)
+		if err != nil {
+			return fmt.Errorf("failed to init l2 follow source: %w", err)
+		}
+	}
+
+	n.log.Info("Safety levels", "unsafe", "enabled", "safe", safe)
 	n.initEventSystem()
 	if err := n.initTracer(ctx, cfg); err != nil {
 		return fmt.Errorf("failed to init the trace: %w", err)
@@ -420,6 +435,11 @@ func (n *OpNode) initL2(ctx context.Context, cfg *Config) error {
 		return fmt.Errorf("cfg.Rollup.ChainOpConfig is nil. Please see https://github.com/ethereum-optimism/optimism/releases/tag/op-node/v1.11.0: %w", err)
 	}
 
+	var upstreamFollowSource driver.UpstreamFollowSource
+	if n.cfg.Sync.FollowSourceEnabled() {
+		upstreamFollowSource = driver.NewL2FollowSource(n.l2FollowSource, n.l1Source)
+	}
+
 	n.l2Driver = driver.NewDriver(
 		n.eventSys,
 		n.eventDrain,
@@ -428,6 +448,7 @@ func (n *OpNode) initL2(ctx context.Context, cfg *Config) error {
 		cfg.L1ChainConfig,
 		n.l2Source,
 		n.l1Source,
+		upstreamFollowSource,
 		n.beacon,
 		n,
 		n,
@@ -440,6 +461,18 @@ func (n *OpNode) initL2(ctx context.Context, cfg *Config) error {
 		indexingMode,
 	)
 	return nil
+}
+
+func initFollowSource(ctx context.Context, cfg *Config, node *OpNode) (*sources.FollowClient, error) {
+	rpcClient, _, err := cfg.L2FollowSource.Setup(ctx, node.log, &node.cfg.Rollup, node.metrics)
+	if err != nil {
+		return nil, fmt.Errorf("failed to setup L2 follow source RPC client: %w", err)
+	}
+	l2FollowSource, err := sources.NewFollowClient(rpcClient)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create follow client: %w", err)
+	}
+	return l2FollowSource, nil
 }
 
 func (n *OpNode) initRPCServer(cfg *Config) error {
@@ -489,8 +522,8 @@ func (n *OpNode) initHeartbeat(cfg *Config) {
 	}
 
 	payload := &heartbeat.Payload{
-		Version: version.Version,
-		Meta:    version.Meta,
+		Version: version.Info.Version,
+		Meta:    version.Info.Variant,
 		Moniker: cfg.Heartbeat.Moniker,
 		PeerID:  peerID,
 		ChainID: cfg.Rollup.L2ChainID.Uint64(),

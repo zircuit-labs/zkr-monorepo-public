@@ -17,6 +17,7 @@ import (
 	"github.com/zircuit-labs/l2-geth/log"
 	gn "github.com/zircuit-labs/l2-geth/node"
 	"github.com/zircuit-labs/l2-geth/rpc"
+	"github.com/zircuit-labs/zkr-go-common/version"
 )
 
 type L2EndpointSetup interface {
@@ -69,6 +70,7 @@ func (cfg *L2EndpointConfig) Setup(ctx context.Context, log log.Logger, rollupCf
 	opts := []client.RPCOption{
 		client.WithGethRPCOptions(auth),
 		client.WithDialBackoff(10),
+		client.WithUserAgent("op-node/" + version.Info.VersionCommit()),
 	}
 	l2Node, err := client.NewRPC(ctx, log, cfg.L2EngineAddr, opts...)
 	if err != nil {
@@ -143,6 +145,7 @@ func (cfg *L1EndpointConfig) Setup(ctx context.Context, log log.Logger, rollupCf
 	opts := []l1client.RPCOption{
 		l1client.WithHttpPollInterval(cfg.HttpPollInterval),
 		l1client.WithDialBackoff(10),
+		l1client.WithUserAgent("op-node/" + version.Info.VersionCommit()),
 	}
 	if cfg.RateLimit != 0 {
 		opts = append(opts, l1client.WithRateLimit(cfg.RateLimit, cfg.BatchSize))

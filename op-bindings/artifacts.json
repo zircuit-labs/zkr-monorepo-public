@@ -30,7 +30,8 @@
     "SafeProxyFactory",
     "ISemver",
     "StorageSetter",
-    "SuperchainConfig"
+    "SuperchainConfig",
+    "SLSStray"
   ],
   "remote": [
     {

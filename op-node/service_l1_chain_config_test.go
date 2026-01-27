@@ -86,13 +86,13 @@ func TestNewL1ChainConfig_CustomDirectAndEmbeddedAndNil(t *testing.T) {
 		require.NoError(t, f.Close())
 	}
 
-	// Helper to run the CLI with a given file path
-	runWithPath := func(path string) (*params.ChainConfig, error) {
+	// Helper to run the CLI with a given file path and chain ID
+	runWithPath := func(path string, chainID *big.Int) (*params.ChainConfig, error) {
 		app := cli.NewApp()
 		app.Flags = []cli.Flag{nodeflags.L1ChainConfig}
 		var out *params.ChainConfig
 		app.Action = func(ctx *cli.Context) error {
-			cfg, err := NewL1ChainConfig(big.NewInt(999999999), ctx, logger)
+			cfg, err := NewL1ChainConfig(chainID, ctx, logger)
 			out = cfg
 			return err
 		}
@@ -102,14 +102,14 @@ func TestNewL1ChainConfig_CustomDirectAndEmbeddedAndNil(t *testing.T) {
 	}
 
 	t.Run("custom-direct", func(t *testing.T) {
-		cfg, err := runWithPath(directPath)
+		cfg, err := runWithPath(directPath, custom.ChainID)
 		require.NoError(t, err)
 		require.NotNil(t, cfg)
 		require.Equal(t, custom.ChainID, cfg.ChainID)
 	})
 
 	t.Run("custom-embedded", func(t *testing.T) {
-		cfg, err := runWithPath(embeddedPath)
+		cfg, err := runWithPath(embeddedPath, custom.ChainID)
 		require.NoError(t, err)
 		require.NotNil(t, cfg)
 		require.Equal(t, custom.ChainID, cfg.ChainID)
@@ -124,7 +124,7 @@ func TestNewL1ChainConfig_CustomDirectAndEmbeddedAndNil(t *testing.T) {
 	})
 
 	t.Run("nil-blob-schedule-config-returns-error", func(t *testing.T) {
-		cfg, err := runWithPath(directFaultyPath)
+		cfg, err := runWithPath(directFaultyPath, customFaulty.ChainID)
 		require.Nil(t, cfg)
 		require.Error(t, err)
 	})

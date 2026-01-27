@@ -15,6 +15,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/ethereum/go-ethereum/rpc"
+	l2client "github.com/zircuit-labs/zkr-monorepo/op-service/client"
 	"github.com/zircuit-labs/zkr-monorepo/op-service/metrics"
 )
 
@@ -68,6 +69,15 @@ func WithRateLimit(rateLimit float64, burst int) RPCOption {
 	return func(cfg *rpcConfig) error {
 		cfg.limit = rateLimit
 		cfg.burst = burst
+		return nil
+	}
+}
+
+// WithUserAgent configures the RPC client to use the given User-Agent header for HTTP requests.
+func WithUserAgent(userAgent string) RPCOption {
+	return func(cfg *rpcConfig) error {
+		cfg.gethRPCOptions = append(cfg.gethRPCOptions,
+			rpc.WithHTTPClient(l2client.NewHTTPClientWithUserAgent(userAgent)))
 		return nil
 	}
 }

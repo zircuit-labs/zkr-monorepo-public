@@ -51,6 +51,9 @@ library Predeploys {
     /// @notice Address of the OperatorFeeVault predeploy.
     address internal constant OPERATOR_FEE_VAULT = 0x420000000000000000000000000000000000001b;
 
+    /// @notice Address of the SLSStray predeploy.
+    address internal constant SLS_STRAY = 0x4200000000000000000000000000000000000075;
+
     /// @notice Address of the SchemaRegistry predeploy.
     address internal constant SCHEMA_REGISTRY = 0x4200000000000000000000000000000000000020;
 
@@ -80,6 +83,7 @@ library Predeploys {
         if (_addr == BASE_FEE_VAULT) return "BaseFeeVault";
         if (_addr == L1_FEE_VAULT) return "L1FeeVault";
         if (_addr == OPERATOR_FEE_VAULT) return "OperatorFeeVault";
+        if (_addr == SLS_STRAY) return "SLSStray";
         if (_addr == SCHEMA_REGISTRY) return "SchemaRegistry";
         if (_addr == EAS) return "EAS";
         if (_addr == GOVERNANCE_TOKEN) return "GovernanceToken";
@@ -100,7 +104,7 @@ library Predeploys {
             || _addr == L2_ERC721_BRIDGE || _addr == L1_BLOCK_ATTRIBUTES || _addr == L2_TO_L1_MESSAGE_PASSER
             || _addr == OPTIMISM_MINTABLE_ERC721_FACTORY || _addr == PROXY_ADMIN || _addr == BASE_FEE_VAULT
             || _addr == L1_FEE_VAULT || _addr == SCHEMA_REGISTRY || _addr == EAS || _addr == GOVERNANCE_TOKEN
-            || _addr == L2_CONTROLLER || _addr == OPERATOR_FEE_VAULT;
+            || _addr == L2_CONTROLLER || _addr == OPERATOR_FEE_VAULT || _addr == SLS_STRAY;
     }
 
     function isPredeployNamespace(address _addr) internal pure returns (bool) {

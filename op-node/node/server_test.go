@@ -13,10 +13,10 @@ import (
 	"github.com/zircuit-labs/l2-geth/common/hexutil"
 	"github.com/zircuit-labs/l2-geth/core/types"
 	"github.com/zircuit-labs/l2-geth/log"
+	"github.com/zircuit-labs/zkr-go-common/version"
 
 	"github.com/zircuit-labs/zkr-monorepo/op-node/metrics"
 	"github.com/zircuit-labs/zkr-monorepo/op-node/rollup"
-	"github.com/zircuit-labs/zkr-monorepo/op-node/version"
 	rpcclient "github.com/zircuit-labs/zkr-monorepo/op-service/client"
 	"github.com/zircuit-labs/zkr-monorepo/op-service/eth"
 	"github.com/zircuit-labs/zkr-monorepo/op-service/testlog"
@@ -151,7 +151,7 @@ func TestVersion(t *testing.T) {
 	var out string
 	err = client.CallContext(context.Background(), &out, "optimism_version")
 	assert.NoError(t, err)
-	assert.Equal(t, version.Version+"-"+version.Meta, out)
+	assert.Equal(t, version.Info.VersionCommit(), out)
 }
 
 func randomSyncStatus(rng *rand.Rand) *eth.SyncStatus {

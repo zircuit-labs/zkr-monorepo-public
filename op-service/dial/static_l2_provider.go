@@ -23,12 +23,12 @@ type StaticL2EndpointProvider struct {
 	ethClient *ethclient.Client
 }
 
-func NewStaticL2EndpointProvider(ctx context.Context, log log.Logger, ethClientUrl string, rollupClientUrl string) (*StaticL2EndpointProvider, error) {
-	ethClient, err := DialEthClientWithTimeout(ctx, DefaultDialTimeout, log, ethClientUrl)
+func NewStaticL2EndpointProvider(ctx context.Context, log log.Logger, ethClientUrl string, rollupClientUrl string, opts ...DialOption) (*StaticL2EndpointProvider, error) {
+	ethClient, err := DialEthClientWithTimeout(ctx, DefaultDialTimeout, log, ethClientUrl, opts...)
 	if err != nil {
 		return nil, err
 	}
-	rollupProvider, err := NewStaticL2RollupProvider(ctx, log, rollupClientUrl)
+	rollupProvider, err := NewStaticL2RollupProvider(ctx, log, rollupClientUrl, opts...)
 	if err != nil {
 		return nil, err
 	}

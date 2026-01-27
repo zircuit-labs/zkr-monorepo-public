@@ -83,6 +83,8 @@ type EngineController interface {
 	InsertUnsafePayload(ctx context.Context, payload *eth.ExecutionPayloadEnvelope, ref eth.L2BlockRef) error
 	TryUpdateEngine(ctx context.Context) error
 	TryBackupUnsafeReorg(ctx context.Context) (bool, error)
+	TryInitialResetEngineForSequencer(ctx context.Context)
+	FollowSource(eSafeBlockRef, eFinalizedRef eth.L2BlockRef)
 }
 
 type CLSync interface {
@@ -154,6 +156,7 @@ func NewDriver(
 	l1ChainConfig *params.ChainConfig,
 	l2 L2Chain,
 	l1 L1Chain,
+	upstreamFollowSource UpstreamFollowSource,
 	l1Blobs derive.L1BlobsFetcher,
 	altSync AltSync,
 	network Network,
@@ -176,7 +179,7 @@ func NewDriver(
 	l1 = NewMeteredL1Fetcher(l1Tracker, metrics)
 	verifConfDepth := confdepth.NewConfDepth(driverCfg.VerifierConfDepth, statusTracker.L1Head, l1)
 
-	ec := engine.NewEngineController(l2, log, metrics, cfg, syncCfg,
+	ec := engine.NewEngineController(driverCtx, l2, log, metrics, cfg, syncCfg,
 		sys.Register("engine-controller", nil))
 
 	sys.Register("engine-reset",
@@ -242,12 +245,14 @@ func NewDriver(
 		stateReq:      make(chan chan struct{}),
 		forceReset:    make(chan chan struct{}, 10),
 		driverConfig:  driverCfg,
+		syncConfig:    syncCfg,
 		driverCtx:     driverCtx,
 		driverCancel:  driverCancel,
 		log:           log,
 		sequencer:     sequencer,
 		metrics:       metrics,
 		altSync:       altSync,
+		upstreamFollowSource: upstreamFollowSource,
 	}
 
 	return driver

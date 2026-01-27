@@ -38,11 +38,12 @@ func NewActiveL2RollupProvider(
 	checkDuration time.Duration,
 	networkTimeout time.Duration,
 	logger log.Logger,
+	opts ...DialOption,
 ) (*ActiveL2RollupProvider, error) {
 	rollupDialer := func(ctx context.Context, timeout time.Duration,
 		log log.Logger, url string,
 	) (RollupClientInterface, error) {
-		return DialRollupClientWithTimeout(ctx, timeout, log, url)
+		return DialRollupClientWithTimeout(ctx, timeout, log, url, opts...)
 	}
 	return newActiveL2RollupProvider(ctx, rollupUrls, checkDuration, networkTimeout, logger, rollupDialer)
 }

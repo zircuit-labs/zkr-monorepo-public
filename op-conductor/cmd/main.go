@@ -7,6 +7,7 @@ import (
 
 	"github.com/urfave/cli/v2"
 	"github.com/zircuit-labs/l2-geth/log"
+	"github.com/zircuit-labs/zkr-go-common/version"
 
 	"github.com/zircuit-labs/zkr-monorepo/op-conductor/conductor"
 	"github.com/zircuit-labs/zkr-monorepo/op-conductor/flags"
@@ -16,18 +17,12 @@ import (
 	oplog "github.com/zircuit-labs/zkr-monorepo/op-service/log"
 )
 
-var (
-	Version   = "v0.0.1"
-	GitCommit = ""
-	GitDate   = ""
-)
-
 func main() {
 	oplog.SetupDefaults()
 
 	app := cli.NewApp()
 	app.Flags = cliapp.ProtectFlags(flags.Flags)
-	app.Version = opservice.FormatVersion(Version, GitCommit, GitDate, "")
+	app.Version = version.Info.VersionCommit()
 	app.Name = "op-conductor"
 	app.Usage = "Optimism Sequencer Conductor Service"
 	app.Description = "op-conductor help sequencer to run in highly available mode"
@@ -52,7 +47,7 @@ func OpConductorMain(ctx *cli.Context, closeApp context.CancelCauseFunc) (cliapp
 		return nil, fmt.Errorf("failed to read config: %w", err)
 	}
 
-	c, err := conductor.New(ctx.Context, cfg, log, Version)
+	c, err := conductor.New(ctx.Context, cfg, log, version.Info.VersionCommit())
 	if err != nil {
 		return nil, fmt.Errorf("failed to create conductor: %w", err)
 	}

@@ -15,6 +15,7 @@ import (
 	pkgErrors "github.com/pkg/errors"
 	"github.com/zircuit-labs/l2-geth/log"
 	"github.com/zircuit-labs/l2-geth/rpc"
+	"github.com/zircuit-labs/zkr-go-common/version"
 
 	"github.com/zircuit-labs/zkr-monorepo/op-conductor/client"
 	"github.com/zircuit-labs/zkr-monorepo/op-conductor/consensus"
@@ -172,7 +173,8 @@ func (oc *OpConductor) initSequencerControl(ctx context.Context) error {
 		return nil
 	}
 
-	ec, err := opclient.NewRPC(ctx, oc.log, oc.cfg.ExecutionRPC)
+	userAgent := "op-conductor/" + version.Info.VersionCommit()
+	ec, err := opclient.NewRPC(ctx, oc.log, oc.cfg.ExecutionRPC, opclient.WithUserAgent(userAgent))
 	if err != nil {
 		return pkgErrors.Wrap(err, "failed to create geth rpc client")
 	}
@@ -183,7 +185,7 @@ func (oc *OpConductor) initSequencerControl(ctx context.Context) error {
 		return pkgErrors.Wrap(err, "failed to create geth client")
 	}
 
-	nc, err := opclient.NewRPC(ctx, oc.log, oc.cfg.NodeRPC)
+	nc, err := opclient.NewRPC(ctx, oc.log, oc.cfg.NodeRPC, opclient.WithUserAgent(userAgent))
 	if err != nil {
 		return pkgErrors.Wrap(err, "failed to create node rpc client")
 	}
@@ -252,13 +254,14 @@ func (oc *OpConductor) initHealthMonitor(ctx context.Context) error {
 		return nil
 	}
 
-	nc, err := opclient.NewRPC(ctx, oc.log, oc.cfg.NodeRPC)
+	userAgent := "op-conductor/" + version.Info.VersionCommit()
+	nc, err := opclient.NewRPC(ctx, oc.log, oc.cfg.NodeRPC, opclient.WithUserAgent(userAgent))
 	if err != nil {
 		return pkgErrors.Wrap(err, "failed to create node rpc client")
 	}
 	node := sources.NewRollupClient(nc)
 
-	pc, err := rpc.DialContext(ctx, oc.cfg.NodeRPC)
+	pc, err := dial.DialRPCClientWithTimeout(ctx, time.Minute, oc.log, oc.cfg.NodeRPC, dial.WithUserAgent(userAgent))
 	if err != nil {
 		return pkgErrors.Wrap(err, "failed to create p2p rpc client")
 	}
@@ -296,7 +299,8 @@ func (oc *OpConductor) initRPCServer(ctx context.Context) error {
 	})
 
 	if oc.cfg.RPCEnableProxy {
-		execClient, err := dial.DialEthClientWithTimeout(ctx, 1*time.Minute, oc.log, oc.cfg.ExecutionRPC)
+		userAgent := dial.WithUserAgent("op-conductor/" + version.Info.VersionCommit())
+		execClient, err := dial.DialEthClientWithTimeout(ctx, 1*time.Minute, oc.log, oc.cfg.ExecutionRPC, userAgent)
 		if err != nil {
 			return pkgErrors.Wrap(err, "failed to create execution rpc client")
 		}
@@ -311,7 +315,7 @@ func (oc *OpConductor) initRPCServer(ctx context.Context) error {
 			Service:   execMinerProxy,
 		})
 
-		nodeClient, err := dial.DialRollupClientWithTimeout(ctx, 1*time.Minute, oc.log, oc.cfg.NodeRPC)
+		nodeClient, err := dial.DialRollupClientWithTimeout(ctx, 1*time.Minute, oc.log, oc.cfg.NodeRPC, userAgent)
 		if err != nil {
 			return pkgErrors.Wrap(err, "failed to create node rpc client")
 		}

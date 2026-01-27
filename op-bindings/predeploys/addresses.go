@@ -24,6 +24,7 @@ const (
 	BaseFeeVault                  = "0x4200000000000000000000000000000000000019"
 	L1FeeVault                    = "0x420000000000000000000000000000000000001a"
 	OperatorFeeVault              = "0x420000000000000000000000000000000000001b"
+	SLSStray                      = "0x4200000000000000000000000000000000000075"
 	SchemaRegistry                = "0x4200000000000000000000000000000000000020"
 	EAS                           = "0x4200000000000000000000000000000000000021"
 	L2Controller                  = "0x4200000000000000000000000000000000000100"
@@ -59,6 +60,7 @@ var (
 	BaseFeeVaultAddr                  = common.HexToAddress(BaseFeeVault)
 	L1FeeVaultAddr                    = common.HexToAddress(L1FeeVault)
 	OperatorFeeVaultAddr              = common.HexToAddress(OperatorFeeVault)
+	SLSStrayAddr                      = common.HexToAddress(SLSStray)
 	SchemaRegistryAddr                = common.HexToAddress(SchemaRegistry)
 	EASAddr                           = common.HexToAddress(EAS)
 	L2ControllerAddr                  = common.HexToAddress(L2Controller)
@@ -94,6 +96,7 @@ func init() {
 	Predeploys["BaseFeeVault"] = &Predeploy{Address: BaseFeeVaultAddr}
 	Predeploys["L1FeeVault"] = &Predeploy{Address: L1FeeVaultAddr}
 	Predeploys["OperatorFeeVault"] = &Predeploy{Address: OperatorFeeVaultAddr}
+	Predeploys["SLSStray"] = &Predeploy{Address: SLSStrayAddr}
 	Predeploys["SchemaRegistry"] = &Predeploy{Address: SchemaRegistryAddr}
 	Predeploys["EAS"] = &Predeploy{Address: EASAddr}
 	Predeploys["L2Controller"] = &Predeploy{Address: L2ControllerAddr}

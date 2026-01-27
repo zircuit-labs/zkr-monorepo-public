@@ -108,6 +108,7 @@ func NewConfig(ctx *cli.Context, log log.Logger) (*node.Config, error) {
 		ConfigPersistence: configPersistence,
 		SafeDBPath:        ctx.String(flags.SafeDBPath.Name),
 		Sync:              *syncConfig,
+		L2FollowSource:    NewL2FollowSourceConfig(ctx),
 		RethDBPath:        ctx.String(flags.L1RethDBPath.Name),
 
 		ConductorEnabled: ctx.Bool(flags.ConductorEnabledFlag.Name),
@@ -131,6 +132,15 @@ func NewConfig(ctx *cli.Context, log log.Logger) (*node.Config, error) {
 		return nil, err
 	}
 	return cfg, nil
+}
+
+func NewL2FollowSourceConfig(ctx *cli.Context) *node.L2FollowSourceConfig {
+	l2Addr := ctx.String(flags.L2FollowSource.Name)
+	l2RpcTimeout := ctx.Duration(flags.L2FollowSourceRpcTimeout.Name)
+	return &node.L2FollowSourceConfig{
+		L2RPCAddr:        l2Addr,
+		L2RPCCallTimeout: l2RpcTimeout,
+	}
 }
 
 func NewBeaconEndpointConfig(ctx *cli.Context) node.L1BeaconEndpointSetup {
@@ -318,6 +328,7 @@ func NewSyncConfig(ctx *cli.Context, log log.Logger) (*sync.Config, error) {
 	} else if ctx.IsSet(flags.L2EngineSyncEnabled.Name) {
 		log.Error("l2.engine-sync is deprecated and will be removed in a future release. Use --syncmode=execution-layer instead.")
 	}
+	l2FollowSourceEndpoint := ctx.String(flags.L2FollowSource.Name)
 	mode, err := sync.StringToMode(ctx.String(flags.SyncModeFlag.Name))
 	if err != nil {
 		return nil, err
@@ -328,6 +339,9 @@ func NewSyncConfig(ctx *cli.Context, log log.Logger) (*sync.Config, error) {
 		SyncMode:                       mode,
 		SkipSyncStartCheck:             ctx.Bool(flags.SkipSyncStartCheck.Name),
 		SupportsPostFinalizationELSync: engineKind.SupportsPostFinalizationELSync(),
+		L2FollowSourceEndpoint:         l2FollowSourceEndpoint,
+		// Sequencer needs a manual initial reset when follow source
+		NeedInitialResetEngine: ctx.Bool(flags.SequencerEnabledFlag.Name) && l2FollowSourceEndpoint != "",
 	}
 	if ctx.Bool(flags.L2EngineSyncEnabled.Name) {
 		cfg.SyncMode = sync.ELSync

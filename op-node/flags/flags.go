@@ -209,6 +209,20 @@ var (
 		}(),
 		Category: RollupCategory,
 	}
+	L2FollowSource = &cli.StringFlag{
+		Name:     "l2.follow.source",
+		Usage:    "Address of L2 CL RPC HTTP endpoint to follow source",
+		EnvVars:  prefixEnvVars("L2_FOLLOW_SOURCE"),
+		Category: RollupCategory,
+		Required: false,
+	}
+	L2FollowSourceRpcTimeout = &cli.DurationFlag{
+		Name:     "l2.follow.source.rpc-timeout",
+		Usage:    "L2 follow source client rpc timeout",
+		EnvVars:  prefixEnvVars("L2_FOLLOW_SOURCE_RPC_TIMEOUT"),
+		Value:    time.Second * 10,
+		Category: RollupCategory,
+	}
 	VerifierL1Confs = &cli.Uint64Flag{
 		Name:     "verifier.l1-confs",
 		Usage:    "Number of L1 blocks to keep distance from the L1 head before deriving L2 data from. Reorgs are supported, but may be slow to perform.",
@@ -434,6 +448,7 @@ var optionalFlags = []cli.Flag{
 	SafeDBPath,
 	L1ChainConfig,
 	L2EngineKind,
+	L2FollowSource,
 	IgnoreMissingPectraBlobSchedule,
 	ExitAtL2BlockDerived,
 }

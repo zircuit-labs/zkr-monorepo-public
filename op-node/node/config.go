@@ -60,6 +60,9 @@ type Config struct {
 	Tracer    Tracer
 	Heartbeat HeartbeatConfig
 
+	// Optional
+	L2FollowSource L2FollowSourceEndpointSetup
+
 	Sync sync.Config
 
 	// Cancel to request a premature shutdown of the node itself, e.g. when halting. This may be nil.

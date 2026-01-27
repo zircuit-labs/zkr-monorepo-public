@@ -8,6 +8,7 @@ import (
 	"github.com/urfave/cli/v2"
 
 	"github.com/zircuit-labs/l2-geth/log"
+	"github.com/zircuit-labs/zkr-go-common/version"
 
 	opnode "github.com/zircuit-labs/zkr-monorepo/op-node"
 	"github.com/zircuit-labs/zkr-monorepo/op-node/chaincfg"
@@ -18,7 +19,6 @@ import (
 	"github.com/zircuit-labs/zkr-monorepo/op-node/metrics"
 	"github.com/zircuit-labs/zkr-monorepo/op-node/node"
 	"github.com/zircuit-labs/zkr-monorepo/op-node/rollup/derive"
-	"github.com/zircuit-labs/zkr-monorepo/op-node/version"
 	opservice "github.com/zircuit-labs/zkr-monorepo/op-service"
 	"github.com/zircuit-labs/zkr-monorepo/op-service/cliapp"
 	oplog "github.com/zircuit-labs/zkr-monorepo/op-service/log"
@@ -26,21 +26,13 @@ import (
 	"github.com/zircuit-labs/zkr-monorepo/op-service/opio"
 )
 
-var (
-	GitCommit = ""
-	GitDate   = ""
-)
-
-// VersionWithMeta holds the textual version string including the metadata.
-var VersionWithMeta = opservice.FormatVersion(version.Version, GitCommit, GitDate, version.Meta)
-
 func main() {
 	// Set up logger with a default INFO level in case we fail to parse flags,
 	// otherwise the final critical log won't show what the parsing error was.
 	oplog.SetupDefaults()
 
 	app := cli.NewApp()
-	app.Version = VersionWithMeta
+	app.Version = version.Info.VersionCommit()
 	app.Flags = cliapp.ProtectFlags(flags.Flags)
 	app.Name = "op-node"
 	app.Usage = "Optimism Rollup Node"
@@ -93,7 +85,7 @@ func RollupNodeMain(ctx *cli.Context, closeApp context.CancelCauseFunc) (cliapp.
 		cfg.Rollup.LogDescription(log, chaincfg.L2ChainIDToNetworkDisplayName)
 	}
 
-	n, err := node.New(ctx.Context, cfg, log, VersionWithMeta, m)
+	n, err := node.New(ctx.Context, cfg, log, version.Info.VersionCommit(), m)
 	if err != nil {
 		return nil, fmt.Errorf("unable to create the rollup node: %w", err)
 	}

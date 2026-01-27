@@ -72,6 +72,15 @@ func WithRateLimit(rateLimit float64, burst int) RPCOption {
 	}
 }
 
+// WithUserAgent configures the RPC client to use the given User-Agent header for HTTP requests.
+func WithUserAgent(userAgent string) RPCOption {
+	return func(cfg *rpcConfig) error {
+		cfg.gethRPCOptions = append(cfg.gethRPCOptions,
+			rpc.WithHTTPClient(NewHTTPClientWithUserAgent(userAgent)))
+		return nil
+	}
+}
+
 // NewRPC returns the correct client.RPC instance for a given RPC url.
 func NewRPC(ctx context.Context, lgr log.Logger, addr string, opts ...RPCOption) (RPC, error) {
 	var cfg rpcConfig

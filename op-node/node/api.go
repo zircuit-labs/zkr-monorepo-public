@@ -8,10 +8,10 @@ import (
 	"github.com/zircuit-labs/l2-geth/common"
 	"github.com/zircuit-labs/l2-geth/common/hexutil"
 	"github.com/zircuit-labs/l2-geth/log"
+	"github.com/zircuit-labs/zkr-go-common/version"
 	"github.com/zircuit-labs/zkr-monorepo/op-node/node/safedb"
 
 	"github.com/zircuit-labs/zkr-monorepo/op-node/rollup"
-	"github.com/zircuit-labs/zkr-monorepo/op-node/version"
 	"github.com/zircuit-labs/zkr-monorepo/op-service/eth"
 	"github.com/zircuit-labs/zkr-monorepo/op-service/metrics"
 	"github.com/zircuit-labs/zkr-monorepo/op-service/rpc"
@@ -179,5 +179,5 @@ func (n *nodeAPI) RollupConfig(_ context.Context) (*rollup.Config, error) {
 func (n *nodeAPI) Version(ctx context.Context) (string, error) {
 	recordDur := n.m.RecordRPCServerRequest("optimism_version")
 	defer recordDur()
-	return version.Version + "-" + version.Meta, nil
+	return version.Info.VersionCommit(), nil
 }
