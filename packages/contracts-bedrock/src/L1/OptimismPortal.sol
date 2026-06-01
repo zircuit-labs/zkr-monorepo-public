@@ -18,7 +18,6 @@ import { Predeploys } from "src/libraries/Predeploys.sol";
 import { IEscapeResolver } from "src/L1/IEscapeResolver.sol";
 import { ResolverRegistry } from "src/L1/ResolverRegistry.sol";
 import { ReentrancyGuardUpgradeable } from "@openzeppelin/contracts-upgradeable/utils/ReentrancyGuardUpgradeable.sol";
-import { Constants } from "src/libraries/Constants.sol";
 import { Encoding } from "src/libraries/Encoding.sol";
 import { WithdrawTreeVerifier } from "src/libraries/WithdrawTreeVerifier.sol";
 

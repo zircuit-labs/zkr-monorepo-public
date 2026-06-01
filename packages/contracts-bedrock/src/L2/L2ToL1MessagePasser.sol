@@ -11,7 +11,6 @@ import { Encoding } from "src/libraries/Encoding.sol";
 import { Predeploys } from "src/libraries/Predeploys.sol";
 import { Burn } from "src/libraries/Burn.sol";
 import { ISemver } from "src/universal/ISemver.sol";
-import { Encoding } from "src/libraries/Encoding.sol";
 import { AccessControlPausable } from "src/universal/AccessControlPausable.sol";
 import { Initializable } from "@openzeppelin/contracts/proxy/utils/Initializable.sol";
 
