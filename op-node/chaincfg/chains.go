@@ -20,6 +20,7 @@ func init() {
 	}
 }
 
+var eip1559DenominatorCanyon uint64 = 250
 var Mainnet = rollup.Config{
 	Genesis: rollup.Genesis{
 		L1: eth.BlockID{
@@ -51,6 +52,7 @@ var Mainnet = rollup.Config{
 	L2CancunTime:                         u64Ptr(1741726801),
 	HyraxTime:                            u64Ptr(1741726801),
 	PrevRandaoDisablingTime:              u64Ptr(1741726801),
+	MonoFeeTime:                          u64Ptr(1741726801),
 	IsthmusTime:                          u64Ptr(1747065600),
 	TaurusTime:                           u64Ptr(1754402400),
 	FjordTime:                            u64Ptr(1756130401),
@@ -66,7 +68,7 @@ var Mainnet = rollup.Config{
 	ChainOpConfig: &params.OptimismConfig{
 		EIP1559Elasticity:        10,
 		EIP1559Denominator:       50,
-		EIP1559DenominatorCanyon: 250,
+		EIP1559DenominatorCanyon: &eip1559DenominatorCanyon,
 	},
 }
 
@@ -101,13 +103,14 @@ var Testnet = rollup.Config{
 	L2CancunTime:                         u64Ptr(0),
 	HyraxTime:                            u64Ptr(0),
 	PrevRandaoDisablingTime:              u64Ptr(1740336485),
+	MonoFeeTime:                          u64Ptr(1740336488),
 	IsthmusTime:                          u64Ptr(1746460800),
 	TaurusTime:                           u64Ptr(1753797600),
 	FjordTime:                            u64Ptr(1754920800),
 	GraniteTime:                          u64Ptr(1754920800),
 	HoloceneTime:                         u64Ptr(1754920800),
 	TenrecTime:                           u64Ptr(1754920800),
-	FuluTime:                             u64Ptr(1762869600),	
+	FuluTime:                             u64Ptr(1762869600),
 	BatchInboxAddress:                    common.HexToAddress("0xff00000000000000000000000000000000048898"),
 	DepositContractAddress:               common.HexToAddress("0x4e21a71ac3f7607da5c06153a17b1dd20e702c21"),
 	L1SystemConfigAddress:                common.HexToAddress("0x3d3fc87ec70705ba6fddacc72d5c71440f64463f"),
@@ -117,7 +120,7 @@ var Testnet = rollup.Config{
 	ChainOpConfig: &params.OptimismConfig{
 		EIP1559Elasticity:        10,
 		EIP1559Denominator:       50,
-		EIP1559DenominatorCanyon: 250,
+		EIP1559DenominatorCanyon: &eip1559DenominatorCanyon,
 	},
 }
 

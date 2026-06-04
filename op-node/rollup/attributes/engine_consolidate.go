@@ -120,7 +120,7 @@ func checkEIP1559ParamsMatch(opCfg *params.OptimismConfig, attrParams *eth.Bytes
 		// Translate 0,0 to the pre-Holocene protocol constants, like the EL does too.
 		if ad == 0 {
 			// If attrParams are non-nil, Holocene, and so Canyon, must be active.
-			ad = opCfg.EIP1559DenominatorCanyon
+			ad = *opCfg.EIP1559DenominatorCanyon
 			ae = opCfg.EIP1559Elasticity
 			translated = true
 		}

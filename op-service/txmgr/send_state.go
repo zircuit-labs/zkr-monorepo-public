@@ -7,19 +7,12 @@ import (
 
 	"github.com/zircuit-labs/l2-geth/common"
 	"github.com/zircuit-labs/l2-geth/core"
+	"github.com/zircuit-labs/l2-geth/core/txpool"
 )
 
-var (
-	// Returned by CriticalError when there is an incompatible tx type already in the mempool.
-	// geth defines this error as txpool.ErrAlreadyReserved in v1.13.14 so we can remove this
-	// declaration once op-geth is updated to this version.
-	ErrAlreadyReserved = errors.New("address already reserved")
-
-	// Returned by CriticalError when the system is unable to get the tx into the mempool in the
-	// alloted time
-	ErrMempoolDeadlineExpired               = errors.New("failed to get tx into the mempool")
-	ErrStuckInFailingToIncreaseGasPriceLoop = errors.New("got stuck in loop of failing to bump gas price")
-)
+// Returned by CriticalError when the system is unable to get the tx into the mempool in the
+// allotted time
+var ErrMempoolDeadlineExpired = errors.New("failed to get tx into the mempool")
 
 // SendState tracks information about the publication state of a given txn. In
 // this context, a txn may correspond to multiple different txn hashes due to
@@ -32,43 +25,40 @@ type SendState struct {
 	now      func() time.Time
 
 	// Config
-	nonceTooLowCount    uint64
-	txInMempoolDeadline time.Time // deadline to abort at if no transactions are in the mempool
+	safeAbortNonceTooLowCount uint64
+	txInMempoolDeadline       time.Time // deadline to abort at if no transactions are in the mempool
 
 	// Counts of the different types of errors
-	successFullPublishCount            uint64 // nil error => tx made it to the mempool
-	safeAbortNonceTooLowCount          uint64 // nonce too low error
-	safeAbortStuckInGasFeeIncreaseLoop uint64
+	successfulPublishCount uint64 // nil error => tx made it to the mempool
+	nonceTooLowCount       uint64 // nonce too low error
 
 	// Whether any attempt to send the tx resulted in ErrAlreadyReserved
 	alreadyReserved bool
 
+	// Whether we should bump fees before trying to publish the tx again
+	bumpFees bool
+
 	// Miscellaneous tracking
-	bumpCount        int // number of times we have bumped the gas price
-	failedBumpCounts int // additionally track how often it failed to bump to detect safeAbortStuckInGasFeeIncreaseLoop
+	bumpCount int // number of times we have bumped the gas price
 }
 
 // NewSendStateWithNow creates a new send state with the provided clock.
-func NewSendStateWithNow(safeAbortNonceTooLowCount uint64, unableToSendTimeout time.Duration, now func() time.Time, safeAbortStuckInGasFeeIncreaseLoop uint64) *SendState {
+func NewSendStateWithNow(safeAbortNonceTooLowCount uint64, unableToSendTimeout time.Duration, now func() time.Time) *SendState {
 	if safeAbortNonceTooLowCount == 0 {
 		panic("txmgr: safeAbortNonceTooLowCount cannot be zero")
 	}
-	if safeAbortStuckInGasFeeIncreaseLoop == 0 {
-		panic("txmgr: safeAbortStuckInGasFeeIncreaseLoop cannot be zero")
-	}
 
 	return &SendState{
-		minedTxs:                           make(map[common.Hash]struct{}),
-		safeAbortNonceTooLowCount:          safeAbortNonceTooLowCount,
-		safeAbortStuckInGasFeeIncreaseLoop: safeAbortStuckInGasFeeIncreaseLoop,
-		txInMempoolDeadline:                now().Add(unableToSendTimeout),
-		now:                                now,
+		minedTxs:                  make(map[common.Hash]struct{}),
+		safeAbortNonceTooLowCount: safeAbortNonceTooLowCount,
+		txInMempoolDeadline:       now().Add(unableToSendTimeout),
+		now:                       now,
 	}
 }
 
 // NewSendState creates a new send state
-func NewSendState(safeAbortNonceTooLowCount uint64, unableToSendTimeout time.Duration, safeAbortStuckInGasFeeIncreaseLoop uint64) *SendState {
-	return NewSendStateWithNow(safeAbortNonceTooLowCount, unableToSendTimeout, time.Now, safeAbortStuckInGasFeeIncreaseLoop)
+func NewSendState(safeAbortNonceTooLowCount uint64, unableToSendTimeout time.Duration) *SendState {
+	return NewSendStateWithNow(safeAbortNonceTooLowCount, unableToSendTimeout, time.Now)
 }
 
 // ProcessSendError should be invoked with the error returned for each
@@ -79,11 +69,11 @@ func (s *SendState) ProcessSendError(err error) {
 
 	// Record the type of error
 	switch {
-	case err == nil:
-		s.successFullPublishCount++
+	case err == nil || errStringMatch(err, txpool.ErrAlreadyKnown):
+		s.successfulPublishCount++
 	case errStringMatch(err, core.ErrNonceTooLow):
 		s.nonceTooLowCount++
-	case errStringMatch(err, ErrAlreadyReserved):
+	case errStringMatch(err, txpool.ErrAlreadyReserved):
 		s.alreadyReserved = true
 	}
 }
@@ -125,21 +115,22 @@ func (s *SendState) CriticalError() error {
 	defer s.mu.RUnlock()
 
 	switch {
-	// Gas Fee was bumped, or at least tried to be bumped that we abort the TX and retry it from one level higher
-	case s.failedBumpCounts > int(s.safeAbortStuckInGasFeeIncreaseLoop):
-		return ErrStuckInFailingToIncreaseGasPriceLoop
 	case len(s.minedTxs) > 0:
 		// Never abort if our latest sample reports having at least one mined txn.
 		return nil
 	case s.nonceTooLowCount >= s.safeAbortNonceTooLowCount:
 		// we have exceeded the nonce too low count
 		return core.ErrNonceTooLow
-	case s.successFullPublishCount == 0 && s.now().After(s.txInMempoolDeadline):
-		// unable to get the tx into the mempool in the alloted time
+	case s.successfulPublishCount == 0 && s.nonceTooLowCount > 0:
+		// A nonce too low error before successfully publishing any transaction means the tx will
+		// need a different nonce, which we can force by returning error.
+		return core.ErrNonceTooLow
+	case s.successfulPublishCount == 0 && s.now().After(s.txInMempoolDeadline):
+		// unable to get the tx into the mempool in the allotted time
 		return ErrMempoolDeadlineExpired
 	case s.alreadyReserved:
 		// incompatible tx type in mempool
-		return ErrAlreadyReserved
+		return txpool.ErrAlreadyReserved
 	}
 	return nil
 }

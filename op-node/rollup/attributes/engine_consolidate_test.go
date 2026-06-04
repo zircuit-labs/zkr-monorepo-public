@@ -23,7 +23,7 @@ import (
 var defaultOpConfig = &params.OptimismConfig{
 	EIP1559Elasticity:        6,
 	EIP1559Denominator:       50,
-	EIP1559DenominatorCanyon: (uint64(250)),
+	EIP1559DenominatorCanyon: ptr(uint64(250)),
 }
 
 func ptr[T any](t T) *T {
@@ -48,7 +48,7 @@ func holoceneArgs() matchArgs {
 		validTxData, _        = validTx.MarshalBinary()
 
 		validHoloceneExtraData = eth.BytesMax32(eip1559.EncodeHoloceneExtraData(
-			defaultOpConfig.EIP1559DenominatorCanyon, defaultOpConfig.EIP1559Elasticity))
+			*defaultOpConfig.EIP1559DenominatorCanyon, defaultOpConfig.EIP1559Elasticity))
 		validHoloceneEIP1559Params = new(eth.Bytes8)
 	)
 

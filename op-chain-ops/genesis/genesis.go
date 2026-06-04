@@ -74,7 +74,7 @@ func NewL2Genesis(config *DeployConfig, l1StartHeader *l1types.Header) (*core.Ge
 		PragueTime:                    config.L2PragueTime(l1StartTime),
 		EcotoneTime:                   config.EcotoneTime(l1StartTime),
 		HoloceneTime:                  config.HoloceneTime(l1StartTime),
-		MonoFeeBlock:                  config.PrevRandaoDisablingBlock(config.L2BlockTime),
+		MonoFeeBlock:                  config.MonoFeeBlock(config.L2BlockTime),
 		AlfieTime:                     config.AlfieTime(l1StartTime),
 		IsthmusTime:                   config.IsthmusTime(l1StartTime),
 		FjordTime:                     config.FjordTime(l1StartTime),
@@ -85,7 +85,7 @@ func NewL2Genesis(config *DeployConfig, l1StartHeader *l1types.Header) (*core.Ge
 		Optimism: &params.OptimismConfig{
 			EIP1559Denominator:       eip1559Denom,
 			EIP1559Elasticity:        eip1559Elasticity,
-			EIP1559DenominatorCanyon: eip1559DenomCanyon,
+			EIP1559DenominatorCanyon: &eip1559DenomCanyon,
 		},
 		Scroll: params.ScrollConfig{
 			MaxTxPerBlock:             config.MaxTxPerBlock,

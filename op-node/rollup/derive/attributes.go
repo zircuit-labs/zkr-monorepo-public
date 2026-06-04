@@ -211,8 +211,17 @@ func (ba *FetchingAttributesBuilder) PreparePayloadAttributes(ctx context.Contex
 	if ba.rollupCfg.IsPrevRandaoDisabling(nextL2Time) {
 		// mixHash fix for our prover
 		payloadAttributes.PrevRandao = eth.Bytes32(common.BigToHash(big.NewInt(0)))
-		var postPrevRandaoDisablingGasLimit uint64 = 10_000_000
-		payloadAttributes.GasLimit = (*eth.Uint64Quantity)(&postPrevRandaoDisablingGasLimit)
+	}
+
+	if ba.rollupCfg.IsMonoFee(nextL2Time) {
+		// MonoFee caps the L2 block gas limit. This must activate at the same point as
+		// l2-geth's params.MonoFeeBlock, which is gated separately from prevrandao-disabling:
+		// on Garfield testnet MonoFee is one block after prevrandao-disabling, while on
+		// mainnet the two coincide. Keeping the gas-limit override on its own MonoFeeTime
+		// (rather than prevrandao_disabling_time) is what lets a from-genesis derivation
+		// reproduce canonical block 3 (30M, prevRandao zeroed) and block 4 (10M).
+		var monoFeeGasLimit uint64 = 10_000_000
+		payloadAttributes.GasLimit = (*eth.Uint64Quantity)(&monoFeeGasLimit)
 	}
 
 	return payloadAttributes, nil

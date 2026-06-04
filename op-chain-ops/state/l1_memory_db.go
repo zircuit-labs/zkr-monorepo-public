@@ -16,7 +16,6 @@ import (
 	"github.com/ethereum/go-ethereum/core/vm"
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/params"
-	"github.com/ethereum/go-ethereum/trie/utils"
 	"github.com/holiman/uint256"
 )
 
@@ -235,11 +234,7 @@ func (db *L1MemoryStateDB) GetRefund() uint64 {
 	panic("GetRefund unimplemented")
 }
 
-func (db *L1MemoryStateDB) GetCommittedState(common.Address, common.Hash) common.Hash {
-	panic("GetCommittedState unimplemented")
-}
-
-func (db *L1MemoryStateDB) GetStateAndCommittedState(addr common.Address, key common.Hash) (state, committed common.Hash) {
+func (db *L1MemoryStateDB) GetStateAndCommittedState(addr common.Address, key common.Hash) (stateVal, committed common.Hash) {
 	panic("GetStateAndCommittedState unimplemented")
 }
 
@@ -282,16 +277,12 @@ func (db *L1MemoryStateDB) DeleteState(addr common.Address, key common.Hash) {
 	db.genesis.Alloc[addr] = account
 }
 
-func (db *L1MemoryStateDB) SelfDestruct(common.Address) uint256.Int {
+func (db *L1MemoryStateDB) SelfDestruct(common.Address) {
 	panic("SelfDestruct unimplemented")
 }
 
 func (db *L1MemoryStateDB) HasSelfDestructed(common.Address) bool {
 	panic("HasSelfDestructed unimplemented")
-}
-
-func (db *L1MemoryStateDB) Selfdestruct6780(common.Address) {
-	panic("Selfdestruct6780 unimplemented")
 }
 
 // Exist reports whether the given account exists in state.
@@ -302,6 +293,10 @@ func (db *L1MemoryStateDB) Exist(addr common.Address) bool {
 
 	_, ok := db.genesis.Alloc[addr]
 	return ok
+}
+
+func (db *L1MemoryStateDB) IsNewContract(common.Address) bool {
+	return false
 }
 
 // Empty returns whether the given account is empty. Empty
@@ -354,6 +349,10 @@ func (db *L1MemoryStateDB) AddLog(*types.Log) {
 	panic("AddLog unimplemented")
 }
 
+func (db *L1MemoryStateDB) EmitLogsForBurnAccounts() {
+	panic("EmitLogsForBurnAccounts unimplemented")
+}
+
 func (db *L1MemoryStateDB) AddPreimage(common.Hash, []byte) {
 	panic("AddPreimage unimplemented")
 }
@@ -395,14 +394,6 @@ func (db *L1MemoryStateDB) Finalise(bool) {
 }
 
 func (db *L1MemoryStateDB) GetStorageRoot(addr common.Address) common.Hash {
-	panic("transient state is unsupported")
-}
-
-func (db *L1MemoryStateDB) PointCache() *utils.PointCache {
-	panic("transient state is unsupported")
-}
-
-func (db *L1MemoryStateDB) SelfDestruct6780(common.Address) (uint256.Int, bool) {
 	panic("transient state is unsupported")
 }
 

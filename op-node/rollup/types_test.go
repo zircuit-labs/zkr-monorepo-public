@@ -787,3 +787,42 @@ func TestConfig_ProbablyMissingPectraBlobSchedule(t *testing.T) {
 		})
 	}
 }
+
+func TestIsMonoFee(t *testing.T) {
+	u := func(v uint64) *uint64 { return &v }
+
+	// Garfield testnet shape: MonoFee set explicitly and decoupled from prevrandao-disabling.
+	// prevrandao zeroes at ts 1740336485 (block 3); the gas cap (MonoFee) starts at 1740336488 (block 4).
+	tn := &Config{
+		PrevRandaoDisablingTime: u(1740336485),
+		MonoFeeTime:             u(1740336488),
+		TenrecTime:              u(1754920800),
+	}
+	require.True(t, tn.IsPrevRandaoDisabling(1740336486), "prevrandao zeroed at block 3")
+	require.False(t, tn.IsMonoFee(1740336486), "gas cap must NOT be active at block 3")
+	require.True(t, tn.IsMonoFee(1740336488), "gas cap active at block 4")
+
+	// Mainnet shape: the two activations coincide, so behaviour is identical either way.
+	mn := &Config{
+		PrevRandaoDisablingTime: u(1741726801),
+		MonoFeeTime:             u(1741726801),
+		TenrecTime:              u(1756130401),
+	}
+	require.Equal(t, mn.IsPrevRandaoDisabling(1741726801), mn.IsMonoFee(1741726801))
+	require.False(t, mn.IsMonoFee(1741726800))
+	require.True(t, mn.IsMonoFee(1741726801))
+
+	// Backward compatibility: a legacy config WITHOUT monofee_time must behave exactly like the
+	// old coupled code -- the gas cap falls back to prevrandao_disabling_time. This guarantees the
+	// fork split is a no-op for every previously-deployed chain and cached rollup.json.
+	legacy := &Config{PrevRandaoDisablingTime: u(1000), TenrecTime: u(5000)}
+	for _, ts := range []uint64{999, 1000, 1001, 3000, 4999, 5000, 6000} {
+		require.Equalf(t, legacy.IsPrevRandaoDisabling(ts), legacy.IsMonoFee(ts),
+			"legacy IsMonoFee must equal IsPrevRandaoDisabling at ts %d", ts)
+	}
+	require.True(t, legacy.IsMonoFee(1000), "legacy cap fires at prevrandao_disabling_time")
+	require.False(t, legacy.IsMonoFee(5000), "bounded above by Tenrec")
+
+	// Nothing set: never active.
+	require.False(t, (&Config{}).IsMonoFee(123))
+}

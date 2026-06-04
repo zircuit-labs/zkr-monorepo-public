@@ -13,28 +13,19 @@ import (
 
 var testHash = common.HexToHash("0x01")
 
-const (
-	testSafeAbortNonceTooLowCount          = 3
-	testSafeAbortStuckInGasFeeIncreaseLoop = 20
-)
+const testSafeAbortNonceTooLowCount = 3
 
 func newSendState() *SendState {
 	return newSendStateWithTimeout(time.Hour, time.Now)
 }
 
 func newSendStateWithTimeout(t time.Duration, now func() time.Time) *SendState {
-	return NewSendStateWithNow(testSafeAbortNonceTooLowCount, t, now, testSafeAbortStuckInGasFeeIncreaseLoop)
+	return NewSendStateWithNow(testSafeAbortNonceTooLowCount, t, now)
 }
 
 func processNSendErrors(sendState *SendState, err error, n int) {
-	for range n {
+	for i := 0; i < n; i++ {
 		sendState.ProcessSendError(err)
-	}
-}
-
-func simulateIncreaseFailedBumpCount(sendState *SendState, n int) {
-	for range n {
-		sendState.failedBumpCounts++
 	}
 }
 
@@ -55,18 +46,6 @@ func TestSendStateNoAbortAfterProcessNilError(t *testing.T) {
 	require.Nil(t, sendState.CriticalError())
 }
 
-func TestCriticalErrorIfGasPriceBumpRetriedTooOften(t *testing.T) {
-	sendState := newSendState()
-	simulateIncreaseFailedBumpCount(sendState, testSafeAbortStuckInGasFeeIncreaseLoop+1)
-	require.Error(t, sendState.CriticalError(), ErrStuckInFailingToIncreaseGasPriceLoop)
-}
-
-func TestNoAbortIfNotStuckInIncreasingGasPriceLoopYet(t *testing.T) {
-	sendState := newSendState()
-	simulateIncreaseFailedBumpCount(sendState, testSafeAbortStuckInGasFeeIncreaseLoop-1)
-	require.Nil(t, sendState.CriticalError())
-}
-
 // TestSendStateNoAbortAfterProcessOtherError asserts that non-nil errors other
 // than ErrNonceTooLow are not considered for abort status.
 func TestSendStateNoAbortAfterProcessOtherError(t *testing.T) {
@@ -77,11 +56,21 @@ func TestSendStateNoAbortAfterProcessOtherError(t *testing.T) {
 	require.Nil(t, sendState.CriticalError())
 }
 
+// TestSendStateAbortSafelyAfterNonceTooLowNoTxPublished asserts that we will abort after the very
+// first none-too-low error if a tx hasn't yet been published.
+func TestSendStateAbortSafelyAfterNonceTooLowNoTxPublished(t *testing.T) {
+	sendState := newSendState()
+
+	sendState.ProcessSendError(core.ErrNonceTooLow)
+	require.ErrorIs(t, sendState.CriticalError(), core.ErrNonceTooLow)
+}
+
 // TestSendStateAbortSafelyAfterNonceTooLowButNoTxMined asserts that we will
 // abort after the safe abort interval has elapsed if we haven't mined a tx.
 func TestSendStateAbortSafelyAfterNonceTooLowButNoTxMined(t *testing.T) {
 	sendState := newSendState()
 
+	sendState.ProcessSendError(nil)
 	sendState.ProcessSendError(core.ErrNonceTooLow)
 	require.Nil(t, sendState.CriticalError())
 	sendState.ProcessSendError(core.ErrNonceTooLow)
@@ -109,6 +98,7 @@ func TestSendStateMiningTxCancelsAbort(t *testing.T) {
 func TestSendStateReorgingTxResetsAbort(t *testing.T) {
 	sendState := newSendState()
 
+	sendState.ProcessSendError(nil)
 	sendState.ProcessSendError(core.ErrNonceTooLow)
 	sendState.ProcessSendError(core.ErrNonceTooLow)
 	sendState.TxMined(testHash)
@@ -139,6 +129,7 @@ func TestSendStateNoAbortEvenIfNonceTooLowAfterTxMined(t *testing.T) {
 func TestSendStateSafeAbortIfNonceTooLowPersistsAfterUnmine(t *testing.T) {
 	sendState := newSendState()
 
+	sendState.ProcessSendError(nil)
 	sendState.TxMined(testHash)
 	sendState.TxNotMined(testHash)
 	sendState.ProcessSendError(core.ErrNonceTooLow)

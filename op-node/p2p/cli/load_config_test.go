@@ -44,7 +44,8 @@ func TestResolveURLIP(t *testing.T) {
 			"no such host",
 		},
 		{
-			"enode://d25ce99435982b04d60c4b41ba256b84b888626db7bee45a9419382300fbe907359ae5ef250346785bff8d3b9d07cd3e017a27e2ee3cfda3bcbb0ba762ac9674@::ffff:35.197.61.230:0?discport=30301",
+			// IPv6-mapped IPv4 addresses must use bracket notation in URLs (Go 1.26+)
+			"enode://d25ce99435982b04d60c4b41ba256b84b888626db7bee45a9419382300fbe907359ae5ef250346785bff8d3b9d07cd3e017a27e2ee3cfda3bcbb0ba762ac9674@[::ffff:35.197.61.230]:0?discport=30301",
 			"enode://d25ce99435982b04d60c4b41ba256b84b888626db7bee45a9419382300fbe907359ae5ef250346785bff8d3b9d07cd3e017a27e2ee3cfda3bcbb0ba762ac9674@35.197.61.230:0?discport=30301",
 			"",
 		},

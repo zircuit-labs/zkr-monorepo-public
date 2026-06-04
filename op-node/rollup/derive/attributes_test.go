@@ -356,6 +356,92 @@ func TestPreparePayloadAttributes(t *testing.T) {
 	})
 }
 
+// TestPreparePayloadAttributesMonoFeeGasLimit reproduces the canonical Garfield testnet header
+// sequence around the "Garfield" upgrade: prevRandao is zeroed at block 3 while the gas limit
+// stays at the 30M system-config value, and the gas limit only drops to 10M at block 4 (MonoFee).
+// This exercises the decoupling of the MonoFee gas-limit cap from prevrandao-disabling, which is
+// what lets a from-genesis derivation match canonical. Values verified against
+// https://garfield-testnet.zircuit.com (block 3 = 30M/prevRandao 0, block 4 = 10M/prevRandao 0).
+func TestPreparePayloadAttributesMonoFeeGasLimit(t *testing.T) {
+	const (
+		blockTime    = uint64(2)
+		prevRandaoTs = uint64(1740336485) // genesis+5 -> first applies at block 3 (ts 1740336486)
+		monoFeeTs    = uint64(1740336488) // genesis+8 -> first applies at block 4 (ts 1740336488)
+		tenrecTs     = uint64(1754920800)
+		sysGasLimit  = uint64(30_000_000)
+		monoGasLimit = uint64(10_000_000)
+	)
+
+	prd, mf, tn := prevRandaoTs, monoFeeTs, tenrecTs
+	cfg := &rollup.Config{
+		BlockTime:               blockTime,
+		L1ChainID:               big.NewInt(101),
+		L2ChainID:               big.NewInt(102),
+		DepositContractAddress:  common.Address{0xbb},
+		L1SystemConfigAddress:   common.Address{0xcc},
+		PrevRandaoDisablingTime: &prd,
+		MonoFeeTime:             &mf,
+		TenrecTime:              &tn,
+	}
+	sysCfg := eth.SystemConfig{
+		BatcherAddr: common.Address{42},
+		GasLimit:    sysGasLimit,
+	}
+
+	cases := []struct {
+		name        string
+		blockTs     uint64
+		wantGas     uint64
+		wantZeroRnd bool
+	}{
+		{"block2 pre-fork", 1740336484, sysGasLimit, false},
+		{"block3 prevrandao only, still 30M", 1740336486, sysGasLimit, true},
+		{"block4 monofee gas cap 10M", 1740336488, monoGasLimit, true},
+		{"block5 monofee gas cap 10M", 1740336490, monoGasLimit, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+			rng := rand.New(rand.NewSource(1234))
+
+			l2Parent := testutils.RandomL2BlockRef(rng)
+			l2Parent.Time = tc.blockTs - blockTime
+
+			l1CfgFetcher := &testutils.MockL2Client{}
+			l1CfgFetcher.ExpectSystemConfigByL2Hash(l2Parent.Hash, sysCfg, nil)
+			defer l1CfgFetcher.AssertExpectations(t)
+
+			l1Info := testutils.RandomBlockInfo(rng)
+			l1Info.InfoParentHash = l2Parent.L1Origin.Hash
+			l1Info.InfoNum = l2Parent.L1Origin.Number + 1
+			l1Info.InfoMixDigest = common.Hash{0x42} // nonzero L1 randao
+			epoch := l1Info.ID()
+
+			l1Fetcher := testutils.NewMockL1Reader(ctrl)
+			l1Fetcher.EXPECT().
+				FetchReceipts(gomock.Any(), epoch.Hash).
+				Return(l1Info, nil, nil).
+				Times(1)
+
+			attrBuilder := NewFetchingAttributesBuilder(cfg, params.MergedTestChainConfig, l1Fetcher, l1CfgFetcher)
+			attrBuilder.TestSkipL1OriginCheck()
+			attrs, err := attrBuilder.PreparePayloadAttributes(context.Background(), l2Parent, epoch, nil)
+			require.NoError(t, err)
+			require.NotNil(t, attrs)
+
+			require.Equal(t, tc.blockTs, uint64(attrs.Timestamp))
+			require.NotNil(t, attrs.GasLimit)
+			require.Equal(t, tc.wantGas, uint64(*attrs.GasLimit), "unexpected gas limit at ts %d", tc.blockTs)
+			if tc.wantZeroRnd {
+				require.Equal(t, eth.Bytes32{}, attrs.PrevRandao, "prevRandao should be zeroed at ts %d", tc.blockTs)
+			} else {
+				require.Equal(t, eth.Bytes32(l1Info.InfoMixDigest), attrs.PrevRandao, "prevRandao should be the L1 randao at ts %d", tc.blockTs)
+			}
+		})
+	}
+}
+
 func encodeDeposits(deposits []*types.DepositTx) (out []eth.Data, err error) {
 	for i, tx := range deposits {
 		opaqueTx, err := types.NewTx(tx).MarshalBinary()

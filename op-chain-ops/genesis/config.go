@@ -134,6 +134,11 @@ type DeployConfig struct {
 	// L2GenesisPrevRandaoDisablingTimeOffset is the number of seconds after genesis block that the PrevRandaoDisabling hard fork activates.
 	// Set it to 0 to activate at genesis. Nil to disable PrevRandaoDisabling.
 	L2GenesisPrevRandaoDisablingTimeOffset *hexutil.Uint64 `json:"l2GenesisPrevRandaoDisablingTimeOffset,omitempty"`
+	// L2GenesisMonoFeeTimeOffset is the number of seconds after genesis block that the MonoFee fork activates.
+	// MonoFee caps the L2 block gas limit and must match l2-geth's params.MonoFeeBlock. If nil it falls back to
+	// L2GenesisPrevRandaoDisablingTimeOffset (the two coincide on most chains). Set it explicitly only when the
+	// gas-limit fork must activate at a different block than prevrandao-disabling (e.g. Garfield testnet).
+	L2GenesisMonoFeeTimeOffset *hexutil.Uint64 `json:"l2GenesisMonoFeeTimeOffset,omitempty"`
 	// L2GenesisAlfieTimeOffset is the number of seconds after genesis block that the Alfie hard fork activates.
 	// Set it to 0 to activate at genesis. Nil to disable Alfie.
 	L2GenesisAlfieTimeOffset *hexutil.Uint64 `json:"l2GenesisAlfieTimeOffset,omitempty"`
@@ -416,6 +421,9 @@ func (d *DeployConfig) Check() error {
 	if err := checkFork(d.L2GenesisPrevRandaoDisablingTimeOffset, d.L2GenesisIsthmusTimeOffset, "garfield", "isthmus"); err != nil {
 		return err
 	}
+	if err := checkFork(d.L2GenesisPrevRandaoDisablingTimeOffset, d.L2GenesisMonoFeeTimeOffset, "garfield", "monofee"); err != nil {
+		return err
+	}
 	if err := checkFork(d.L2GenesisIsthmusTimeOffset, d.L2GenesisFjordTimeOffset, "isthmus", "fjord"); err != nil {
 		return err
 	}
@@ -680,6 +688,37 @@ func (d *DeployConfig) PrevRandaoDisablingBlock(l2BlockTime uint64) *big.Int {
 	return new(big.Int).SetUint64(v)
 }
 
+// MonoFeeTime returns the activation time of the MonoFee (gas-limit) fork. When no dedicated
+// L2GenesisMonoFeeTimeOffset is configured it falls back to the PrevRandaoDisabling time, since on
+// most chains the two coincide. They differ on Garfield testnet, where MonoFee is one block later.
+func (d *DeployConfig) MonoFeeTime(genesisTime uint64) *uint64 {
+	if d.L2GenesisMonoFeeTimeOffset == nil {
+		return d.PrevRandaoDisablingTime(genesisTime)
+	}
+	v := uint64(0)
+	if offset := *d.L2GenesisMonoFeeTimeOffset; offset > 0 {
+		v = genesisTime + uint64(offset)
+	}
+	return &v
+}
+
+// MonoFeeBlock returns the L2 block number at which the MonoFee fork activates, used to populate
+// l2-geth's params.MonoFeeBlock. It mirrors MonoFeeTime's fallback to PrevRandaoDisabling.
+func (d *DeployConfig) MonoFeeBlock(l2BlockTime uint64) *big.Int {
+	if d.L2GenesisMonoFeeTimeOffset == nil {
+		return d.PrevRandaoDisablingBlock(l2BlockTime)
+	}
+	v := uint64(0)
+	if offset := *d.L2GenesisMonoFeeTimeOffset; offset > 0 {
+		v = uint64(offset) / l2BlockTime
+		// if it's not a multiple of the block time, it will activate on the next block
+		if (uint64(offset) % l2BlockTime) != 0 {
+			v += 1
+		}
+	}
+	return new(big.Int).SetUint64(v)
+}
+
 func (d *DeployConfig) PectraBlobScheduleTime(genesisTime uint64) *uint64 {
 	return offsetToUpgradeTime(d.L2GenesisPectraBlobScheduleTimeOffset, genesisTime)
 }
@@ -708,7 +747,7 @@ func (d *DeployConfig) RollupConfig(l1StartBlock *l1types.Block, l2GenesisBlockH
 	chainOpConfig := &params.OptimismConfig{
 		EIP1559Elasticity:        d.EIP1559Elasticity,
 		EIP1559Denominator:       d.EIP1559Denominator,
-		EIP1559DenominatorCanyon: d.EIP1559DenominatorCanyon,
+		EIP1559DenominatorCanyon: &d.EIP1559DenominatorCanyon,
 	}
 
 	return &rollup.Config{
@@ -747,6 +786,7 @@ func (d *DeployConfig) RollupConfig(l1StartBlock *l1types.Block, l2GenesisBlockH
 		L2CancunTime:                         d.L2CancunTime(l1StartBlock.Time()),
 		HyraxTime:                            d.HyraxTime(l1StartBlock.Time()),
 		PrevRandaoDisablingTime:              d.PrevRandaoDisablingTime(l1StartBlock.Time()),
+		MonoFeeTime:                          d.MonoFeeTime(l1StartBlock.Time()),
 		PectraBlobScheduleTime:               d.PectraBlobScheduleTime(l1StartBlock.Time()),
 		IsthmusTime:                          d.IsthmusTime(l1StartBlock.Time()),
 		TaurusTime:                           d.TaurusTime(l1StartBlock.Time()),

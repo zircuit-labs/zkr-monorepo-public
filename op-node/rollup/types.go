@@ -106,6 +106,13 @@ type Config struct {
 	// Active if PrevRandaoDisablingTime != nil && L2 block timestamp >= *PrevRandaoDisablingTime && block timestamp < *TenrecTime , inactive otherwise.
 	PrevRandaoDisablingTime *uint64 `json:"prevrandao_disabling_time,omitempty"`
 
+	// MonoFeeTime sets the activation time of the MonoFee fork, which caps the L2 block gas limit
+	// (and, on the execution layer, switches fee handling). It is the gas-limit half of the
+	// "Garfield" upgrade and MUST stay in sync with l2-geth's params.MonoFeeBlock. On most chains
+	// it coincides with PrevRandaoDisablingTime; on Garfield testnet it activates one block later.
+	// Active if MonoFeeTime != nil && L2 block timestamp >= *MonoFeeTime && block timestamp < *TenrecTime, inactive otherwise.
+	MonoFeeTime *uint64 `json:"monofee_time,omitempty"`
+
 	// IsthmusTime sets the activation time of the Isthmus network upgrade. This does not have the full
 	// feature set that Optimism uses.
 	// Active if IsthmusTime != nil && L2 block timestamp >= *IsthmusTime, inactive otherwise.
@@ -353,6 +360,9 @@ func (cfg *Config) Check() error {
 	if err := checkFork(cfg.PrevRandaoDisablingTime, cfg.IsthmusTime, Garfield, Isthmus); err != nil {
 		return err
 	}
+	if err := checkFork(cfg.PrevRandaoDisablingTime, cfg.MonoFeeTime, Garfield, MonoFee); err != nil {
+		return err
+	}
 	if err := checkFork(cfg.IsthmusTime, cfg.FjordTime, Isthmus, Fjord); err != nil {
 		return err
 	}
@@ -459,6 +469,23 @@ func (c *Config) IsFulu(timestamp uint64) bool {
 
 func (c *Config) IsPrevRandaoDisabling(timestamp uint64) bool {
 	return c.PrevRandaoDisablingTime != nil && timestamp >= *c.PrevRandaoDisablingTime && !c.IsTenrec(timestamp)
+}
+
+// IsMonoFee returns true if the MonoFee fork is active at or past the given timestamp.
+// MonoFee caps the L2 block gas limit and must stay in sync with l2-geth's params.MonoFeeBlock.
+// Like PrevRandaoDisabling, it is bounded above by Tenrec.
+//
+// Backward compatibility: before MonoFee existed, the gas-limit cap was gated on
+// prevrandao-disabling. A config without an explicit MonoFeeTime therefore falls back to
+// PrevRandaoDisablingTime, so legacy rollup configs (no monofee_time) keep their exact prior
+// behavior. Only configs that explicitly set MonoFeeTime (e.g. Garfield testnet) get the
+// decoupled activation. This makes the fork split a no-op for every previously-deployed chain.
+func (c *Config) IsMonoFee(timestamp uint64) bool {
+	monoFeeTime := c.MonoFeeTime
+	if monoFeeTime == nil {
+		monoFeeTime = c.PrevRandaoDisablingTime
+	}
+	return monoFeeTime != nil && timestamp >= *monoFeeTime && !c.IsTenrec(timestamp)
 }
 
 func (c *Config) IsRegolithActivationBlock(l2BlockTime uint64) bool {
@@ -676,6 +703,7 @@ func (c *Config) Description(l2Chains map[string]string) string {
 	banner += fmt.Sprintf("  - L2Cancun: %s\n", fmtForkTimeOrUnset(c.L2CancunTime))
 	banner += fmt.Sprintf("  - Hyrax: %s\n", fmtForkTimeOrUnset(c.HyraxTime))
 	banner += fmt.Sprintf("  - PrevRandaoDisabling (Garfield): %s\n", fmtForkTimeOrUnset(c.PrevRandaoDisablingTime))
+	banner += fmt.Sprintf("  - MonoFee: %s\n", fmtForkTimeOrUnset(c.MonoFeeTime))
 	banner += fmt.Sprintf("  - Taurus: %s\n", fmtForkTimeOrUnset(c.TaurusTime))
 	banner += fmt.Sprintf("  - Isthmus: %s\n", fmtForkTimeOrUnset(c.IsthmusTime))
 	banner += fmt.Sprintf("  - Tenrec: %s\n", fmtForkTimeOrUnset(c.TenrecTime))
@@ -711,6 +739,7 @@ func (c *Config) LogDescription(log log.Logger, l2Chains map[string]string) {
 		"l2cancun_time", fmtForkTimeOrUnset(c.L2CancunTime),
 		"hyrax_time", fmtForkTimeOrUnset(c.HyraxTime),
 		"prevrandao_disabling_time (garfield)", fmtForkTimeOrUnset(c.PrevRandaoDisablingTime),
+		"monofee_time", fmtForkTimeOrUnset(c.MonoFeeTime),
 		"isthmus_time", fmtForkTimeOrUnset(c.IsthmusTime),
 		"taurus_time", fmtForkTimeOrUnset(c.TaurusTime),
 		"fjord_time", fmtForkTimeOrUnset(c.FjordTime),

@@ -23,7 +23,7 @@ func (m *TestTxManager) JamTxPool(ctx context.Context, candidate TxCandidate) er
 	if err != nil {
 		return err
 	}
-	m.ss = NewSendState(m.cfg.SafeAbortNonceTooLowCount, m.cfg.TxNotInMempoolTimeout, m.cfg.SafeAbortStuckInGasFeeIncreaseLoop)
+	m.ss = NewSendState(m.cfg.SafeAbortNonceTooLowCount, m.cfg.TxNotInMempoolTimeout)
 	if err := m.backend.SendTransaction(ctx, m.tx); err != nil {
 		return err
 	}
@@ -40,7 +40,7 @@ func (m *TestTxManager) WaitOnJammingTx(ctx context.Context) error {
 }
 
 func (m *TestTxManager) makeStuckTx(ctx context.Context, candidate TxCandidate) (*types.Transaction, error) {
-	gasTipCap, _, blobBaseFee, err := m.SuggestGasPriceCaps(ctx)
+	gasTipCap, _, gasBlobTipCap, blobBaseFee, err := m.SuggestGasPriceCaps(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -52,7 +52,7 @@ func (m *TestTxManager) makeStuckTx(ctx context.Context, candidate TxCandidate) 
 	var sidecar *types.BlobTxSidecar
 	var blobHashes []common.Hash
 	if len(candidate.Blobs) > 0 {
-		if sidecar, blobHashes, err = MakeSidecar(candidate.Blobs, m.cfg.EnableCellProofs); err != nil {
+		if sidecar, blobHashes, err = MakeSidecar(candidate.Blobs, false); err != nil {
 			return nil, err
 		}
 	}
@@ -64,7 +64,7 @@ func (m *TestTxManager) makeStuckTx(ctx context.Context, candidate TxCandidate) 
 
 	var txMessage types.TxData
 	if sidecar != nil {
-		blobFeeCap := calcBlobFeeCap(blobBaseFee)
+		blobFeeCap := m.calcBlobFeeCap(blobBaseFee)
 		message := &types.BlobTx{
 			To:         *candidate.To,
 			Data:       candidate.TxData,
@@ -73,7 +73,7 @@ func (m *TestTxManager) makeStuckTx(ctx context.Context, candidate TxCandidate) 
 			Sidecar:    sidecar,
 			Nonce:      nonce,
 		}
-		if err := finishBlobTx(message, m.chainID, gasTipCap, gasFeeCap, blobFeeCap, candidate.Value); err != nil {
+		if err := finishBlobTx(message, m.chainID, gasBlobTipCap, gasFeeCap, blobFeeCap, candidate.Value); err != nil {
 			return nil, err
 		}
 		txMessage = message

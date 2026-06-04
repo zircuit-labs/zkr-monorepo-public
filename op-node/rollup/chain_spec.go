@@ -40,12 +40,13 @@ const (
 	L2Cancun ForkName = "l2cancun"
 	Hyrax    ForkName = "hyrax"
 	Garfield ForkName = "prevrandao_disabling"
+	MonoFee  ForkName = "monofee"
 	Isthmus  ForkName = "isthmus"
 	Fjord    ForkName = "fjord"
 	Granite  ForkName = "granite"
 	Holocene ForkName = "holocene"
 	Tenrec   ForkName = "tenrec"
-	Fulu  	 ForkName = "fulu"
+	Fulu     ForkName = "fulu"
 	None     ForkName = "none"
 )
 
